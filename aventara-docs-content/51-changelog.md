@@ -7,11 +7,49 @@ section: about
 
 # Changelog
 
-`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth and `1.0.0-rc.18` is the sixteenth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth and `1.0.0-rc.19` is the seventeenth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+
+## 1.0.0-rc.19
+
+The current release, published under the `rc` dist-tag (install with `@rc`). `A2014` is retired: a compare-and-set that loses a race answers the ordinary miss. A host's `state` is told whether the request only reads, `forceTransaction` can be set on a layer and a Resource, an `AvError` can carry structured `details`, and `AvZ.uniqueItems()` checks a Json array. Upgrading from rc.18: see [Upgrading](/docs/upgrading#from-100-rc18-to-100-rc19).
+
+**Operations and errors**
+
+- A compare-and-set through `update.first` or `delete.first` (`where: { id, version: expected }`) that loses a race to a concurrent writer answers the ordinary miss, `A1001` with `data: null`, as when no row matched. It no longer answers `A2014` or `A2013` depending on timing. Nothing is written either way. Under `RepeatableRead` or `Serializable` isolation the database may still refuse the losing write, which stays `A2013`. **`A2014` is no longer produced** and is gone from `AvOperationCode`, the HTTP status table and `AvConflictError`'s codes. Inside a transaction plan the losing step answers the miss and the plan goes on; before, `A2014` rolled the plan back.
+- An `update.first` that carries a nested write (a `$update` or `$delete` of a related row) and loses its row to a concurrent writer answers the miss too. Before, the nested write's own "not found" was answered.
+- A refusal can carry structured data. `new AvError("A4002", { message, details })` sends `details` to the caller as written, in `cause.details`, and the generated client types it on `AvCause` as a JSON value. Only plain data is sent, at most 1,000 characters of JSON and 16 levels deep; anything else is dropped and reported to `diagnostics`. It is never sent for an `A3xxx` code or when an adapter threw the error.
+- An update a policy's after check refuses (`A4002`) says that the changed row does not meet the condition its update grant sets, or changes a field no grant covering it may write.
+
+**Hosts and state**
+
+- A host's `state` is told whether the request it seeds only reads. `AventaraModule`'s `state` gets `{ readOnly }` as a second argument, an access provider's `state` input gains `readOnly?: boolean`, and on a route call `@aventara/next`'s `state` gets `readOnly` in `AvNextStateContext`. It is `true` when every operation is a `find` and for `POST /_access/can`, and `false` for any write, a transaction plan or an MCP call. It is worked out from the decoded request, never from a header or body the client sent. A `state` that takes no argument works as before.
+- `handleEndpoint` in `@aventara/mcp` calls `state` with `{ readOnly: false }` on every tool call.
+
+**Configuration and types**
+
+- `forceTransaction` can be set on a layer and on a Resource, besides a family or a variant. `forceTransaction: true` at the layer root forces every write of the layer into a one-step transaction, and `resources.<Resource>.forceTransaction` does the same for that Resource's writes; a read is never forced this way. An explicit value wins like `limits` and `transactionsStyle` do, so `false` turns a wider `true` off. A family's or variant's `true` is still never turned off. Where the layer's `transactionsStyle` is `"none"`, `true` is refused at startup and in the types.
+- `AvZ.uniqueItems()` checks that a Json array repeats no entry: `AvZ.array(AvZ.string()).check(AvZ.uniqueItems())`. Entries are equal when their JSON is. A repeat answers `V1004` at the array's path with `check: "unique_items"`, and the generated client refuses it before sending.
+- `AvReads<Model>` is exported: the read-only view a compute stage's `ctx` has. A stage's full `ctx` and `framework.application` both satisfy it.
+- `COMPILER_HIDDEN_REQUIRED_FIELD` names the chain that still creates a Resource nested when the parent has no create of its own in that layer.
+
+**Policies**
+
+- Two policy writes no longer fail with `403 A4002` when the caller's grant allows them: an update whose `afterChecks` row was changed by a before hook's `ctx` update of the same row in the update's transaction (a stage's `ctx` `update.unique` or `update.many` of those rows is now taken in), and a write that sends a `VIRTUAL` input once the engine answers its write fields as a list. A `VIRTUAL` input has no column, so one the answer leaves out is written like a field the engine does not govern; a governed one is held to what the answer says. A `compute` stage that fills a governed field from an ungoverned `VIRTUAL` input lets anyone who may write the row set that field, so govern the input too or check it in the stage.
+
+**Access and client**
+
+- A same-origin browser client takes Access's path (`"/api/auth"`). `aventara-build --client` now explains why it refuses an absolute Aventara Access URL, and an access provider whose Access is on the API's own origin states `client.url` as its path, so the client contract hash names no address and a client generated at one address keeps working at another.
+
+**CLI and tooling**
+
+- `aventara-build` resolves the `paths` aliases of the project's `tsconfig.json` (Next.js's `@/*`) in the configuration and adapter modules it runs.
+- `aventara new` inside a pnpm workspace whose root pins `packageManager` no longer leaves the generator's own `packageManager` field in the new project's `package.json`, and leaves out the `biome.json` the generator wrote beside a workspace-root Biome configuration. Each is reported on stderr.
+- On Windows, a `PRISMA_HIDE_UPDATE_MESSAGE` set in any letter case is kept as set.
+- The agent and client skills say that a `limit` above `limits.maxListLimit` (default 250) is refused at run time (`A2009` / `V1014`) and show how to read a long list in pages, that `avClient.transaction` and `avClient.tx` exist only with client transactions on, what `ctx.$args` and `ctx.$operation` are in a compute stage run for a raw `ctx` write, and what each package owns.
 
 ## 1.0.0-rc.18
 
-The current release, published under the `rc` dist-tag (install with `@rc`). `AventaraModule` works in a Nest application context, and writes to a Resource with a `VIRTUAL` field no longer fail under a policy. Upgrading from rc.17: see [Upgrading](/docs/upgrading#from-100-rc17-to-100-rc18).
+`AventaraModule` works in a Nest application context, and writes to a Resource with a `VIRTUAL` field no longer fail under a policy. Upgrading from rc.17: see [Upgrading](/docs/upgrading#from-100-rc17-to-100-rc18).
 
 **NestJS**
 

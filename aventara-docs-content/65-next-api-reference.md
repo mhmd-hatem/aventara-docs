@@ -38,7 +38,7 @@ export const { handlers, avClient, avApp, ready } = Aventara({
 |---|---|---|
 | everything `createFramework` takes | | `api`, `resources`, `exposed`, `exemptions`, `pipelines`, `limits`, `policy`, `access`, `mcp`, `prebuilt`, `diagnostics`, ... Checked as `createFramework` checks them ([Configuration reference](/docs/config-reference)). |
 | `adapter` | an adapter, or `() => adapter \| Promise<adapter>` | A function is called once, on first use, so nothing connects when `next build` imports the module. |
-| `state` | `(context: AvNextStateContext) => AvState \| Promise<AvState>`, where `AvNextStateContext` is `{ headers, request? }` | Seeds each request's `ctx.$state`. `headers` is a `Headers`; `request` is the route's `Request`, present only on calls through `handlers`. Not together with `access`. |
+| `state` | `(context: AvNextStateContext) => AvState \| Promise<AvState>`, where `AvNextStateContext` is `{ headers, request?, readOnly? }` | Seeds each request's `ctx.$state`. `headers` is a `Headers`; `request` is the route's `Request`, present only on calls through `handlers`; `readOnly` is `true` when the request only reads (every operation a `find`, or `/_access/can`) and `false` for any write, a transaction plan or an MCP call, and is absent in a Server Component or Server Action. Not together with `access`. |
 
 On Next.js, `mcp` must carry `authorization` (`{ path, authorization: { servers, verify } }`). Written without it, it is a type error on the `Aventara({...})` call. A configuration typed as `AvConfig` compiles and is refused when the framework is built.
 

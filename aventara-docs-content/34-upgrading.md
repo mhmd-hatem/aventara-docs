@@ -1,13 +1,60 @@
 ---
 title: Upgrading
-description: Move from 1.0.0-rc.17 to 1.0.0-rc.18 (AventaraModule in a Nest application context, VIRTUAL fields under a policy, the CLI's quieter output), from 1.0.0-rc.16 to 1.0.0-rc.17 (the Next.js floor 16.4.5, key-exact avApp and avClient, the after hook's { result }, the policy's row check ahead of hooks, VIRTUAL Json shapes), from 1.0.0-rc.15 to 1.0.0-rc.16 (the stage ctx's $args, $write, $written and $plan, removed operations absent from in-process objects, V1022 and A2013 answers), from 1.0.0-rc.14 to 1.0.0-rc.15 (typed compute returns, stage types from the configuration's definitions, regenerate once), from 1.0.0-rc.13 to 1.0.0-rc.14 (typed avDehydrate and avHydrate), from 1.0.0-rc.12 to 1.0.0-rc.13 (the transaction write limit, validators before compute, 401 and 403 from state), from 1.0.0-rc.11 to 1.0.0-rc.12 (lookup keys need filter, the scaffold's String ids), from 1.0.0-rc.8 to 1.0.0-rc.11 (Node and Prisma floors, stricter policy checks, grouped client calls, regenerate clients), from 1.0.0-rc.4 to 1.0.0-rc.8 (rebuild after a discovery change, policy additions, request type names), from 1.0.0-rc.3 to 1.0.0-rc.4 (build-time Contracts, the policy seam), from 1.0.0-rc.2 to 1.0.0-rc.3, from 1.0.0-rc.1 to 1.0.0-rc.2, from 1.0.0-rc.0 to 1.0.0-rc.1 (the new configuration shape, Av names, the $ ctx members) and from earlier pilots step by step, and the general flow for upgrading Aventara packages.
+description: Move from 1.0.0-rc.18 to 1.0.0-rc.19 (a retired error code, the lost race answers its miss, state's readOnly, forceTransaction on a layer and a Resource, AvError details, uniqueItems), from 1.0.0-rc.17 to 1.0.0-rc.18 (AventaraModule in a Nest application context, VIRTUAL fields under a policy, the CLI's quieter output), from 1.0.0-rc.16 to 1.0.0-rc.17 (the Next.js floor 16.4.5, key-exact avApp and avClient, the after hook's { result }, the policy's row check ahead of hooks, VIRTUAL Json shapes), from 1.0.0-rc.15 to 1.0.0-rc.16 (the stage ctx's $args, $write, $written and $plan, removed operations absent from in-process objects, V1022 and A2013 answers), from 1.0.0-rc.14 to 1.0.0-rc.15 (typed compute returns, stage types from the configuration's definitions, regenerate once), from 1.0.0-rc.13 to 1.0.0-rc.14 (typed avDehydrate and avHydrate), from 1.0.0-rc.12 to 1.0.0-rc.13 (the transaction write limit, validators before compute, 401 and 403 from state), from 1.0.0-rc.11 to 1.0.0-rc.12 (lookup keys need filter, the scaffold's String ids), from 1.0.0-rc.8 to 1.0.0-rc.11 (Node and Prisma floors, stricter policy checks, grouped client calls, regenerate clients), from 1.0.0-rc.4 to 1.0.0-rc.8 (rebuild after a discovery change, policy additions, request type names), from 1.0.0-rc.3 to 1.0.0-rc.4 (build-time Contracts, the policy seam), from 1.0.0-rc.2 to 1.0.0-rc.3, from 1.0.0-rc.1 to 1.0.0-rc.2, from 1.0.0-rc.0 to 1.0.0-rc.1 (the new configuration shape, Av names, the $ ctx members) and from earlier pilots step by step, and the general flow for upgrading Aventara packages.
 order: 34
 section: guides
 ---
 
 # Upgrading
 
-Aventara `1.0.0-rc.18` is the sixteenth published release candidate (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were tagged but never published, and rc.9 and rc.10 sit between rc.8 and rc.11), and the next release follows it; releases before `1.0.0-rc.0` are pilots. This page covers the move to `1.0.0-rc.18` from `1.0.0-rc.17`, the move to `1.0.0-rc.17` from `1.0.0-rc.16`, the move to `1.0.0-rc.16` from `1.0.0-rc.15`, the move to `1.0.0-rc.15` from `1.0.0-rc.14`, the move to `1.0.0-rc.14` from `1.0.0-rc.13`, the move to `1.0.0-rc.13` from `1.0.0-rc.12`, the move to `1.0.0-rc.12` from `1.0.0-rc.11`, the move to `1.0.0-rc.11` from `1.0.0-rc.8`, the move to `1.0.0-rc.8` from `1.0.0-rc.4`, the move to `1.0.0-rc.4` from `1.0.0-rc.3`, the move to `1.0.0-rc.3` from `1.0.0-rc.2`, to `1.0.0-rc.2` from `1.0.0-rc.1`, to `1.0.0-rc.1` from `1.0.0-rc.0`, then to `1.0.0-rc.0` from `0.1.0-pilot.4`, to `0.1.0-pilot.4` from `0.1.0-pilot.3`, to `0.1.0-pilot.3` from `0.1.0-pilot.1` (or `0.1.0-pilot.2`), and from `0.1.0-pilot.0`, followed by the general flow that applies to every release.
+Aventara `1.0.0-rc.19` is the seventeenth published release candidate (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were tagged but never published, and rc.9 and rc.10 sit between rc.8 and rc.11), and the next release follows it; releases before `1.0.0-rc.0` are pilots. This page covers the move to `1.0.0-rc.19` from `1.0.0-rc.18`, the move to `1.0.0-rc.18` from `1.0.0-rc.17`, the move to `1.0.0-rc.17` from `1.0.0-rc.16`, the move to `1.0.0-rc.16` from `1.0.0-rc.15`, the move to `1.0.0-rc.15` from `1.0.0-rc.14`, the move to `1.0.0-rc.14` from `1.0.0-rc.13`, the move to `1.0.0-rc.13` from `1.0.0-rc.12`, the move to `1.0.0-rc.12` from `1.0.0-rc.11`, the move to `1.0.0-rc.11` from `1.0.0-rc.8`, the move to `1.0.0-rc.8` from `1.0.0-rc.4`, the move to `1.0.0-rc.4` from `1.0.0-rc.3`, the move to `1.0.0-rc.3` from `1.0.0-rc.2`, to `1.0.0-rc.2` from `1.0.0-rc.1`, to `1.0.0-rc.1` from `1.0.0-rc.0`, then to `1.0.0-rc.0` from `0.1.0-pilot.4`, to `0.1.0-pilot.4` from `0.1.0-pilot.3`, to `0.1.0-pilot.3` from `0.1.0-pilot.1` (or `0.1.0-pilot.2`), and from `0.1.0-pilot.0`, followed by the general flow that applies to every release.
+
+## From 1.0.0-rc.18 to 1.0.0-rc.19
+
+One change can stop your code compiling: `A2014` is no longer produced, so code that names it must go. Everything else adds. Change the version numbers, run the generate steps and refresh the agent skills.
+
+### 1. Install the new versions
+
+```bash
+npm install --save-exact @aventara/core@1.0.0-rc.19 @aventara/nest@1.0.0-rc.19 @aventara/prisma7-adapter@1.0.0-rc.19 @aventara/build@1.0.0-rc.19
+# add @aventara/mcp@1.0.0-rc.19 and @aventara/testing@1.0.0-rc.19 to the command if you use them
+```
+
+With pnpm, name `@aventara/build` in a second command with the dev flag, so it stays in `devDependencies`:
+
+```bash
+# pnpm (in a workspace, add --filter <your server package> after pnpm)
+pnpm add --save-exact @aventara/core@1.0.0-rc.19 @aventara/nest@1.0.0-rc.19 @aventara/prisma7-adapter@1.0.0-rc.19
+pnpm add --save-dev --save-exact @aventara/build@1.0.0-rc.19
+```
+
+In a Next.js app, move `@aventara/next` with `@aventara/core` and the rest. In each frontend, move `@aventara/client`, a dev dependency, to the same version:
+
+```bash
+npm install --save-dev --save-exact @aventara/client@1.0.0-rc.19
+# pnpm (in a workspace, add --filter <your frontend package> after pnpm)
+pnpm add --save-dev --save-exact @aventara/client@1.0.0-rc.19
+```
+
+Next, run the generate step on the server, `npm run aventara:prepare` (`pnpm run aventara:prepare`), and in each frontend `npm run avclient:generate` (`pnpm run avclient:generate`).
+
+Last, refresh both agent skills: run `npx @aventara/cli@1.0.0-rc.19 skill` (`pnpm dlx @aventara/cli@1.0.0-rc.19 skill`) on the server, and `npx avclient skill` (`pnpm exec avclient skill`) in each frontend.
+
+### 2. What changed
+
+| Change | What to do |
+| --- | --- |
+| The code `A2014` is removed. A compare-and-set through `update.first` or `delete.first` (`where: { id, version: expected }`) that loses a race answers the ordinary miss, `A1001` with `data: null`, as when no row matched; it used to answer one conflict code or another depending on timing. Nothing is written either way. `AvOperationCode`, the HTTP status table and `AvConflictError`'s codes drop it. | Delete any code that names it (it no longer compiles) and treat the `null` result as "lost the race". Under `RepeatableRead` or `Serializable` isolation the database may still refuse the losing write, which stays `A2013`. |
+| Inside a transaction plan, a losing `update.first` or `delete.first` step answers the miss and the plan goes on; before, a losing step rolled the plan back. | If the plan must be all-or-nothing, refuse in a stage or hook when the step answers `null`, or check the step's result ([Transactions](/docs/transactions)). |
+| An `update.first` with a nested `$update` or `$delete` that loses its row to a concurrent writer answers the miss, not the nested write's own "not found". | Nothing, unless you matched that "not found". |
+| A host's `state` is told whether the request only reads: `AventaraModule`'s `state(request, { readOnly })`, an access provider's `state` input `readOnly?: boolean`, `@aventara/next`'s `AvNextStateContext.readOnly?` (absent in a Server Component or Server Action), `{ readOnly: false }` on every MCP tool call. | Nothing: a `state` that takes only the request works as before. Use `readOnly` to pick a read replica or a read-only session ([The NestJS host](/docs/nestjs-host)). |
+| `forceTransaction` can be set on a layer root and on `resources.<Resource>`. `true` forces every write (a read is never forced this way); an explicit value wins like `limits` does, so `false` turns a wider `true` off. | Nothing. Under a layer `transactionsStyle` of `"none"`, `true` is refused at startup and in the types ([Configuration](/docs/configuration)). |
+| A refusal can carry `details`: `new AvError("A4002", { message, details })`. | Nothing. Plain data only, at most 1,000 characters of JSON and 16 levels; not sent for an `A3xxx` code. The generated client types it as `cause.details`; regenerate it. |
+| `AvZ.uniqueItems()` is a Json array check. `AvReads<Model>` is exported. | Nothing. |
+| Two policy writes that failed with `403 A4002` although the grant allowed them now succeed: an update after a before hook's `ctx` update of the same row, and a write that sends a `VIRTUAL` input once the policy engine answers its write fields as a list. | Nothing. If a `compute` stage fills a governed field from an ungoverned `VIRTUAL` input, govern the input too or check it in the stage. |
+| A same-origin browser client takes Access's path (`"/api/auth"`) as its URL. | If your Access is on the API's own origin, state the client's URL as the path and regenerate the client. |
+| `aventara-build` resolves the `paths` aliases of `tsconfig.json`; `aventara new` in a pnpm workspace leaves out its own `packageManager` field. | Nothing. |
+| The agent skill, the client skill and the error catalog name the new version. | Refresh the skills (step 1). |
 
 ## From 1.0.0-rc.17 to 1.0.0-rc.18
 

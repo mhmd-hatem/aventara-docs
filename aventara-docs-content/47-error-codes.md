@@ -25,7 +25,7 @@ The generated client resolves for `A1xxx` and throws for every other code. All t
 | `AvNotFoundError` | `A2003` |
 | `AvValidationError` | `A2004`, `A2007`, `A2009`, including a [field validator](/docs/field-validators) the client checks before sending |
 | `AvContractMismatchError` | `A2005` |
-| `AvConflictError` | `A2008`, `A2013`, `A2014` |
+| `AvConflictError` | `A2008`, `A2013` |
 | `AvInternalError` | `A3000`, `A3001`, `A3002`, `A3003`, `A3004` |
 | `AvAuthError` | `A4000`, `A4001`, `A4002` |
 | `AvTransportError` (`status: number \| null`) | No framework envelope arrived: no response, a proxy's HTML page, a body of another shape. |
@@ -205,13 +205,6 @@ Every code below has its own entry on this page, at `#` and the code in lower ca
 
 - Cause: A competing writer reached the state first; nothing was written. It is also what a request answers when the host's or access provider's state rejects with an object whose status or statusCode is the number 409 (an authentication library's "try again", such as a credential that was just replaced): read by the same rule as A4000's 401, answered with this message only, not sent to diagnostics.
 - Fix: Retry. No retry is automatic.
-
-#### `A2014`
-
-**Stale selection.** HTTP 409, thrown as `AvConflictError`.
-
-- Cause: The selected state changed before the write; nothing was written.
-- Fix: Read again, then retry.
 
 ### Server errors (A3xxx)
 
@@ -710,7 +703,7 @@ When the configuration cannot be built into contracts, `createFramework` (and `A
 **A layer that creates a Resource hides a required field.**
 
 - Cause: A layer still creates the Resource (a create or upsert variant, or a nested create) while a required field, or a required relation's reference field, is hidden or has its create capability exempted, and no compute.create fills it.
-- Fix: Expose the field, give it a compute.create stage, or exempt the layer's create operations.
+- Fix: Expose the field, give it a compute.create stage, or exempt the layer's create operations. A nested create counts only while the layer still creates or updates its parent; the message names the chain that does (`where "Activation" is created nested through "Technician.activations" when "Technician" is updated`), so exempt that relation's create and update capabilities or that operation instead.
 
 #### `COMPILER_READ_ONLY_NESTED_WRITE`
 

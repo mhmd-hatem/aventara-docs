@@ -41,7 +41,7 @@ type AventaraModuleOptions<M, Cfg> = (
   | { readonly framework: AvFramework; readonly config?: never }
   | { readonly config: Cfg & AvConfig<M, Cfg>; readonly framework?: never }
 ) & {
-  state?(request: unknown): AvState | Promise<AvState>;
+  state?(request: unknown, context: { readOnly: boolean }): AvState | Promise<AvState>;
 };
 ```
 
@@ -49,7 +49,7 @@ type AventaraModuleOptions<M, Cfg> = (
 |---|---|---|
 | `framework` | `AvFramework` | You called `createFramework(config)` yourself and want your own typed `AvFramework<M, Cfg>` in code. |
 | `config` | `AvConfig<M, Cfg>` | The module calls `createFramework(config)` for you. Typed exactly like `createFramework`'s parameter: an annotated `AvConfig<M>`, an inline literal, an inferred constant and a `satisfies` check are all accepted and checked against your adapter's model. |
-| `state` (optional) | `(request) => AvState \| Promise<AvState>` | Seeds each protocol request's `ctx.$state`, called once per request with Express's `req` or Fastify's `request` (its Node request is `request.raw`). Annotate the parameter with your platform's request type. A thrown `AvError` answers that error; a rejection whose `status` or `statusCode` is 401, 403 or 409 answers `401 A4000`, `403 A4001` or `409 A2013`, with Aventara's own message ([Error codes](/docs/error-codes#a4000)); any other throw answers `500 A3000`. Not a function: a startup error. Leave it out when the framework is built with [`access`](/docs/config-reference#access): the provider's own `state` seeds each request, and a `state` option beside it is refused (a type error, and a startup error). See [The pipeline context](/docs/pipeline-context#request-state). |
+| `state` (optional) | `(request, { readOnly }) => AvState \| Promise<AvState>` | Seeds each protocol request's `ctx.$state`, called once per request with Express's `req` or Fastify's `request` (its Node request is `request.raw`) and `{ readOnly }`: `true` when every operation the request runs is a `find` (or it is `/_access/can`), `false` for any write, a transaction plan or an MCP call. A `state` that takes only the request works as before. Annotate the parameter with your platform's request type. A thrown `AvError` answers that error; a rejection whose `status` or `statusCode` is 401, 403 or 409 answers `401 A4000`, `403 A4001` or `409 A2013`, with Aventara's own message ([Error codes](/docs/error-codes#a4000)); any other throw answers `500 A3000`. Not a function: a startup error. Leave it out when the framework is built with [`access`](/docs/config-reference#access): the provider's own `state` seeds each request, and a `state` option beside it is refused (a type error, and a startup error). See [The pipeline context](/docs/pipeline-context#request-state). |
 
 ### forRoot
 

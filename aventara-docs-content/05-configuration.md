@@ -126,7 +126,7 @@ The root is the core layer. `application` and `client` are overlays on it: an ap
 | field `validators` | Additive: the root's checks and the overlay's both apply to that origin. |
 | field `compute` | Chained: the root's stage runs, then the overlay's, which receives the root's result. |
 | field `definition` | Root only. In an overlay it is refused (`CONFIG_FORBIDDEN_IN_OVERLAY`). |
-| `forceTransaction` | Any layer: the operation is forced when the root or the operation's overlay sets it. |
+| `forceTransaction` | Any layer, on the layer root, a Resource, a family or a variant. The most specific explicit value wins: a variant's or family's `true` is never turned off; a Resource's value beats the layer's and an overlay's beats the root's, so `false` turns a wider `true` off. |
 
 The `agent` layer follows the same rules with the layer it `extends` in the root's place: it narrows that layer's view, and its stages run after that layer's chain.
 
@@ -374,7 +374,7 @@ client: { transactionsStyle: "server" },
 
 Under `"server"` the layer has no `POST /_transactions` route (a plan sent there answers `404` `A2002`, as an absent route does), the generated client has no `tx` or `transaction`, and an agent layer has no MCP `transaction` tool. `"none"` turns transactions off for a layer altogether. Both `"server"` and `"interactive"` need an adapter with transactions.
 
-`forceTransaction: true` on an operation family or variant runs a plain call of it as a one-step transaction, so its after hooks commit with the write ([Pipelines](/docs/pipelines#forcetransaction)). Under an effective `transactionsStyle: "none"` it is a startup error; under `"server"` it runs. See [Transactions](/docs/transactions).
+`forceTransaction: true` on the layer root (every write of the layer), on `resources.<Resource>` (that Resource's writes; a read is never forced this way), on an operation family or a variant runs a plain call of it as a one-step transaction, so its after hooks commit with the write ([Pipelines](/docs/pipelines#forcetransaction)). Under an effective `transactionsStyle: "none"` it is a startup error; under `"server"` it runs. See [Transactions](/docs/transactions).
 
 ## Fields: definitions and compute
 

@@ -422,7 +422,7 @@ const published = await framework.application.Post.update.first({
   data: { status: "published" },
   select: ["id", "status"],
 });
-// null: no draft with that id. A2014 (AvConflictError): the row changed between the read and the write.
+// null: no draft with that id, or the row changed between the read and the write.
 ```
 
 `update.first` runs two statements in one transaction: it reads the row, then writes it with its `where` asserted again in the write, so the second of two racing requests writes nothing ([Resources and operations](/docs/resources-and-operations#what-is-not-offered-and-why)).
