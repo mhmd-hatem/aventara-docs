@@ -80,7 +80,7 @@ const contact = AvZ.object({
 });
 ```
 
-A string node takes length, pattern and format checks, a number or integer node bounds and `multipleOf`, an array node `minItems` and `maxItems`. That is all of it, by design:
+A string node takes length, pattern and format checks, a number or integer node bounds and `multipleOf`, an array node `minItems`, `maxItems` and `uniqueItems`. That is all of it, by design:
 
 - No refinements, transforms or defaults. A rule across several keys belongs in a [pipeline](#rules-the-shape-does-not-have).
 - Built with `AvZ` only. A Zod schema, or any other value, is refused ([startup refusals](#what-fails-at-startup)). `AvZ` is a small builder of its own; `zod` is a dependency of `@aventara/core`, and only `@aventara/core/avz` loads it. An application that declares no shape and no validator never loads it.

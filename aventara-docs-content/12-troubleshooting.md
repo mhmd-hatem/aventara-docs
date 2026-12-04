@@ -201,7 +201,7 @@ A [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine) is conf
 
 ## `A3001` ADAPTER_ERROR
 
-A database failure that Aventara could not classify as something the caller can fix. The response never contains SQL or connection details. The server log gets one line (code, operation, origin, request id, the error's class name), and a `diagnostics` sink in the configuration receives the original error ([Request IDs and diagnostics](/docs/request-ids-and-diagnostics#internal-failures-in-the-server-log)). Conflicts you can fix are reported as `A2008`, `A2013` or `A2014` instead.
+A database failure that Aventara could not classify as something the caller can fix. The response never contains SQL or connection details. The server log gets one line (code, operation, origin, request id, the error's class name), and a `diagnostics` sink in the configuration receives the original error ([Request IDs and diagnostics](/docs/request-ids-and-diagnostics#internal-failures-in-the-server-log)). Conflicts you can fix are reported as `A2008` or `A2013` instead.
 
 ## `A3004`: a server pipeline produced invalid arguments
 

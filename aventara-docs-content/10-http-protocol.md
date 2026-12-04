@@ -109,7 +109,6 @@ The full tables with typical causes and fixes are on [Error codes](/docs/error-c
 | `A2011` | UNSUPPORTED_MEDIA_TYPE | 415 | Not `application/json`, or an unsupported `Content-Encoding`. |
 | `A2012` | METHOD_NOT_ALLOWED | 405 | Wrong method; `Allow` header included. |
 | `A2013` | CONCURRENT_MODIFICATION | 409 | A competing writer reached the state first; nothing was written. Retryable. |
-| `A2014` | STALE_SELECTION | 409 | The selected state changed before the write; nothing was written. Retryable. |
 | `A3000` | INTERNAL_ERROR | 500 | Unexpected server failure. |
 | `A3001` | ADAPTER_ERROR | 500 | A sanitized database or ORM failure. |
 | `A3002` | TRANSACTION_ERROR | 500 | Transaction infrastructure failure (commit or rollback). |

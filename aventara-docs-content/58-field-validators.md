@@ -53,6 +53,8 @@ A validator is a rule on input. It never states a type: the field's type comes f
 | Multiples | `multipleOf` | `int`, `float`, `bigint`, `decimal` |
 | String length | `minLength`, `maxLength`, `length` | `string` |
 | List length | `minItems`, `maxItems` | any list field |
+
+`AvZ.uniqueItems()` (no repeated entry in a Json array, entries equal when their JSON is) is a Json array node check, not a list field validator: `AvZ.array(AvZ.string()).check(AvZ.uniqueItems())`. A repeat answers `V1004` at the array's path with `check: "unique_items"`, and a generated client refuses it before sending.
 | Byte size | `minSize`, `maxSize`, `size` | `bytes` |
 | Text | `regex`, `includes`, `startsWith`, `endsWith`, `lowercase`, `uppercase` | `string` |
 | One of a set | `oneOf` | `string` |

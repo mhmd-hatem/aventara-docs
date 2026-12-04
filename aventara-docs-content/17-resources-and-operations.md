@@ -158,7 +158,7 @@ await avClient.User.upsert.unique({
 
 Two behaviors to keep in mind:
 
-- `update.first` and `delete.first` run as a read followed by a write inside one transaction. The record written is one the read selected, or nothing is written and you get `A2014`. If correctness depends on the record still being the first match at the instant of the write, select it yourself and use `update.unique` or `delete.unique`. Not offered with `@prisma/adapter-d1`, which has no transactions.
+- `update.first` and `delete.first` run as a read followed by a write inside one transaction. The record written is one the read selected, or nothing is written and the call answers its miss (`null`), as when no row matched. If correctness depends on the record still being the first match at the instant of the write, select it yourself and use `update.unique` or `delete.unique`. Not offered with `@prisma/adapter-d1`, which has no transactions.
 - Whether a variant is available is decided in two steps: the adapter advertises what it can perform faithfully, then [exposure](/docs/exposure#operations) can switch some off per layer. The result is in the contract:
 
 ```json

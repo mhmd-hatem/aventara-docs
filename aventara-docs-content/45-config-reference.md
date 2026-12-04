@@ -520,7 +520,7 @@ resources: {
 | `update` | `({ field, value, data, ctx }) => unknown` | On every update (and an upsert's update branch). |
 | `read` | `(({ field, value, record, ctx }) => unknown) \| { dependsOn?: field[]; compute: ... }` | When the field is read. `dependsOn` names stored scalar fields of the same Resource the compute needs; they are fetched even if the caller did not select them, and never returned. |
 
-Returning `undefined` keeps the current value. `ctx` is `AvComputeContext`: the `$` facts and read operations only. A stage may be `async`.
+Returning `undefined` keeps the current value. `ctx` is `AvComputeContext`: the `$` facts and read operations only. Its read operations are typed `AvReads<Model>` (`ctx.<Resource>.find.<variant>(args)`), which a stage's full `ctx` and `framework.application` also satisfy, so one helper that reads can take any of them. A stage may be `async`.
 
 ## Pipelines reference
 

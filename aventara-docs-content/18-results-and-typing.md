@@ -130,7 +130,7 @@ The client resolves to the operation's `data` and throws on every failure. Branc
 |---|---|
 | `AvValidationError` | `A2004`, `A2007`, `A2009` (with `cause.issues`, each with a `V` code and a `path`) |
 | `AvNotFoundError` | `A2003` |
-| `AvConflictError` | `A2008`, `A2013`, `A2014` |
+| `AvConflictError` | `A2008`, `A2013` |
 | `AvContractMismatchError` | `A2005` |
 | `AvAuthError` | `A4000`, `A4001`, `A4002` |
 | `AvInternalError` | `A3000`, `A3001`, `A3002`, `A3003`, `A3004` |
