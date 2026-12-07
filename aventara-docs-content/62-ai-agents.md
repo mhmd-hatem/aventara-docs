@@ -303,7 +303,9 @@ Order by a unique field so pages neither skip nor repeat rows. For a large table
 | `Decimal` | `AvDecimal`, from the generated client: `new AvDecimal("12.50")`, read with `toString()`; it does no arithmetic |
 | `Bytes` | `Uint8Array` |
 | `Float` | `number`, `Infinity`, `-Infinity` and `NaN` included |
-| `Json` | the JSON value as it is |
+| `Json` | the JSON value as it is; a non-finite number inside it is refused (`AvValidationError`, `V1004`) |
+
+One operation carries one kind of non-finite `Float`: two different ones among `Infinity`, `-Infinity` and `NaN` (two fields, two rows, `data` beside `where`, two `OR` branches) are refused with `AvValidationError` (`A2004`, `V1004`). The same value repeated and one `in` list holding several work; send different ones in separate calls or plan steps.
 
 The client converts to and from the strings on the wire for you. To type a component's props, import the generated types: each Resource's (`Post`, `PostWhere`, `PostCreateData`, …, each only when the operation it belongs to is exposed) and each enum, as a type and an `as const` object.
 
@@ -858,6 +860,8 @@ Also: the arguments land in the URL (server and proxy logs, history), so never c
 - `bigint` and `Date` are not JSON-serializable: a Nest controller that returns a server-side result holding one answers `500`. Convert first (`value.toString()`, `date.toISOString()`).
 - On SQLite a `Decimal` is a 64-bit float (15 significant digits); use `BigInt` minor units for money there.
 - On SQLite a `Float` `NaN` is stored as NULL: refused on a required column, stored as NULL on a nullable one, and `equals: NaN` or `not: NaN` matches no row.
+- One kind of non-finite `Float` per operation (Prisma 7): two different ones among `Infinity`, `-Infinity` and `NaN` in one operation (two fields, two rows of a `create.many`, `data` beside `where`, two `OR` branches, `gt` beside `lt`) are refused with `422 A2004` (`V1004`), because Prisma 7 would send all of them as the first. The same value repeated, one `in` list holding several, and separate operations or plan steps work.
+- `framework.client` takes wire values: a `Float` `Infinity` is the string `"Infinity"` there, and the number is refused (`V1003`).
 
 ## The adapter's options and the database
 
@@ -1507,7 +1511,7 @@ const [closed] = await framework.transaction([
 ]);
 ```
 
-Any filter `update.first` takes fits beside the identifier: `where: { id, status: "PENDING", expiresAt: { gt: new Date() } }`. Of two requests racing, one commits and the other's plan fails with `A2003` at the compare-and-set step (`cause.operation` is its index), writing nothing. `delete.unique`, `find.unique` and `upsert.unique` take the same `where`; an `upsert.unique` whose row misses the filter goes to its create branch, which meets the unique constraint when the row exists (`AvConflictError` `A2008`). An `update.first` step that misses answers `null` instead, and the plan continues.
+Any filter `update.first` takes fits beside the identifier: `where: { id, status: "PENDING", expiresAt: { gt: new Date() } }`. Of two requests racing, one commits and the other's plan fails with `A2003` at the compare-and-set step (`cause.operation` is its index), writing nothing. `delete.unique`, `find.unique` and `upsert.unique` take the same `where`; an `upsert.unique` whose row misses the filter goes to its create branch: when `create` carries the identifier, it meets the unique constraint (`AvConflictError` `A2008`); when the identifier is generated (an autoincrement id left out of `create`), a second row is created. An `update.first` step that misses answers `null` instead, and the plan continues.
 
 ## Testing
 
