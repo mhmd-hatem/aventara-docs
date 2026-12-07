@@ -54,7 +54,7 @@ Which package goes where, and which are dev or runtime dependencies, is on [Inst
 
 ## Status
 
-Aventara is a release candidate. The current release is `1.0.0-rc.19`, published under the `rc` dist-tag. Install with `@rc`, as the commands in these docs do, so you get the newest release candidate:
+Aventara is a release candidate. The current release is `1.0.0-rc.20`, published under the `rc` dist-tag. Install with `@rc`, as the commands in these docs do, so you get the newest release candidate:
 
 ```bash
 npx @aventara/cli@rc new my-api
@@ -67,7 +67,7 @@ Until 1.0, a release candidate can still change the public API, including breaki
 A script, an editor or a code assistant can read and change an Aventara project from facts the project states:
 
 - Every answer has a stable code (`A2004`), and every validation issue has its own code, the exact path in the request, and for a failed field validator the check's name and parameters (`"check": "max_length", "params": { "maximum": 80 }`). A tool can fix the argument the issue points at without parsing a sentence. See [Error codes](/docs/error-codes).
-- The configuration is one typed object with one shape at every layer, and everything about a Resource sits under `resources.<Resource>`. A misplaced or misspelled key is a type error at that key, and startup errors name the path and the fix (`restrictions moved in rc.1: use exposed + exemptions`).
+- The configuration is one typed object with one shape at every layer, and everything about a Resource sits under `resources.<Resource>`. A misplaced or misspelled key is a type error at that key, and startup errors name the path and the fix (`restrictions moved in 1.0.0-rc.1: use exposed + exemptions`).
 - The frontend client is generated and typed: its types come from the deployed contract, so a wrong field, operator or operation is a compile error before it is a request, and the contract itself (`GET /api/_contract`) is plain JSON that describes every operation.
 - `aventara new` and `aventara init` give your AI coding agent the project's rules as an agent skill, with an `AGENTS.md` section pointing to it. See [Working with AI agents](/docs/ai-agents).
 

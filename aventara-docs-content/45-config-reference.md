@@ -47,7 +47,7 @@ An override wins when it is present, not when it is truthy: `false` overrides. A
 | Default | none (required) |
 | Layer | root only |
 
-The mount path of the protocol (before rc.1, `entrypoint`; that key is refused with `CONFIG_MOVED_PROPERTY`: "entrypoint moved in rc.1: use api"). Read it back as `framework.api`. It is normalized to one canonical form: one leading slash, no trailing slash, no empty segment. `api`, `/api/` and `//api//` are all `/api`; `""` and `/` mean the root. Everything else that is not a plain path is refused (`CONFIG_INVALID_VALUE`): whitespace, `://`, a query, a fragment, `.` or `..` segments, backslashes, non-ASCII characters, percent-encoding, and characters a path segment may not carry unencoded.
+The mount path of the protocol (before rc.1, `entrypoint`; that key is refused with `CONFIG_MOVED_PROPERTY`: "entrypoint moved in 1.0.0-rc.1: use api"). Read it back as `framework.api`. It is normalized to one canonical form: one leading slash, no trailing slash, no empty segment. `api`, `/api/` and `//api//` are all `/api`; `""` and `/` mean the root. Everything else that is not a plain path is refused (`CONFIG_INVALID_VALUE`): whitespace, `://`, a query, a fragment, `.` or `..` segments, backslashes, non-ASCII characters, percent-encoding, and characters a path segment may not carry unencoded.
 
 ```ts
 api: "/api",                   // GET /api/_contract, POST /api/_resources/User/find/many
