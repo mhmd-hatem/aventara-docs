@@ -570,7 +570,7 @@ When the configuration cannot be built into contracts, `createFramework` (and `A
 
 #### `CONFIG_MOVED_PROPERTY`
 
-**A configuration key moved in rc.1.**
+**A configuration key moved in 1.0.0-rc.1.**
 
 - Cause: Configuration written for 1.0.0-rc.0: restrictions, entrypoint, fields, behaviors, transactions or pipelines.before/after.
 - Fix: Move it where the message says: restrictions to exposed + exemptions, entrypoint to api, fields to `resources.<R>.fields.<f>.definition`, transactions to transactionsStyle, before/after to pipelines.hooks.
@@ -794,7 +794,7 @@ One condition in `@aventara/prisma7-adapter` is not an error: the call runs and 
 | `CONFIG_REQUIRED` | `api is required` / `client.exposed is required when client.exemptions is set: true makes the exemptions hide, false makes them the only entries exposed` |
 | `CONFIG_UNKNOWN_PROPERTY` | `unknown configuration property: nope` |
 | `CONFIG_INVALID_VALUE` | `transactionsStyle must be "none", "server" or "interactive"` |
-| `CONFIG_MOVED_PROPERTY` | `restrictions moved in rc.1: use exposed + exemptions` |
+| `CONFIG_MOVED_PROPERTY` | `restrictions moved in 1.0.0-rc.1: use exposed + exemptions` |
 | `CONFIG_FORBIDDEN_IN_OVERLAY` | `client.resources.Post.fields.url.definition: definition is only allowed at root; a field is defined once and overlays only choose its visibility (define it at resources.Post.fields.url.definition)` |
 | `COMPILER_UNKNOWN_RESOURCE` | `resource "Nope" is not present in the canonical adapter model` |
 | `COMPILER_UNKNOWN_FIELD` | `field "nope" is neither discovered by the adapter nor defined at the root` |

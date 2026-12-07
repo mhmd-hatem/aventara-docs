@@ -356,7 +356,7 @@ const [posts, published] = await Promise.all([
 - Not atomic and in no order: the calls run concurrently, and a write that ran stays written whatever the others answered. Writes that must hold together, or a call that needs another's result, belong in a transaction (`avClient.transaction([avClient.tx.Post.create.one(…), …])`, `POST /_transactions`, when the client layer has transactions on).
 - Reads and writes mix. A group larger than `limits.maxAll` (10) or `limits.maxRequestBytes` is split by the client.
 - Always sent alone: a call with `headers` or `requestId` in its options, a call or client with `grouping: false`, a transaction, and a cached read (a `GET`). Headers every call needs (a token) go in `onCall`, set once, `new AvClient({ onCall })`, so the calls still group (see "Hooks" below); calls whose `onCall` additions differ never share a request.
-- A server older than rc.11 answers `/_all` with `A2002`; the client resends the calls one by one and stops grouping.
+- A server older than 1.0.0-rc.11 answers `/_all` with `A2002`; the client resends the calls one by one and stops grouping.
 
 ## Transactions
 
