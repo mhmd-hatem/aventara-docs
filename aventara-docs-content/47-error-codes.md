@@ -133,8 +133,8 @@ Every code below has its own entry on this page, at `#` and the code in lower ca
 
 **Not found.** HTTP 404, thrown as `AvNotFoundError`.
 
-- Cause: A unique operation (find.unique, update.unique, delete.unique) matched no row, or a $connect names a record that does not exist. The operation fails, so no after hook runs. Under a policy, a row outside the caller's read scope is a miss too, and so is a single-row update or delete of a row the caller cannot read, so the answer does not reveal that the row exists. A row the caller can read but not change answers A4002.
-- Fix: Catch AvNotFoundError, or use a first-style operation, which answers A1001 with null. Check the $connect identifier.
+- Cause: A unique operation (find.unique, update.unique, delete.unique) matched no row: no row has the identifier, or the row it names misses the filters beside it (where: { id, status: "PENDING" } on a row whose status changed). Or a $connect names a record that does not exist. The operation fails, so no after hook runs. Under a policy, a row outside the caller's read scope is a miss too, and so is a single-row update or delete of a row the caller cannot read, so the answer does not reveal that the row exists. A row the caller can read but not change answers A4002.
+- Fix: Catch AvNotFoundError, or use a first-style operation, which answers A1001 with null. Read the row again when a filter beside the identifier missed. Check the $connect identifier.
 
 #### `A2004`
 
@@ -336,8 +336,8 @@ Example: the second step sends a number as a title.
 
 **Value outside accepted range.**
 
-- Cause: A number, length or size outside its range: a failed bound, length or size validator, a BigInt outside signed 64 bits, an AvZ.int() outside the safe integer range, or a transaction with no operations. Under A2004 it is also a value the database refused as too long or out of its range, a BigInt beyond what the data source's driver can bind among them (some bind at most ±(2^53 − 1)).
-- Fix: Send a value inside the range; check and params name the validator that failed.
+- Cause: A number, length or size outside its range: a failed bound, length or size validator, a BigInt outside signed 64 bits, an AvZ.int() outside the safe integer range, or a transaction with no operations. Under A2004 it is also a value the database refused as too long or out of its range, a BigInt beyond what the data source's driver can bind among them (some bind at most ±(2^53 − 1)), and different non-finite Float values (Infinity, -Infinity, NaN) in one operation where the adapter cannot send them together (the adapter's README says when).
+- Fix: Send a value inside the range; check and params name the validator that failed. For non-finite Floats the adapter cannot send together, send them in separate operations.
 
 #### `V1005`
 
@@ -357,8 +357,8 @@ Example: the second step sends a number as a title.
 
 **Invalid unique identifier shape.**
 
-- Cause: The where of a unique operation is not exactly one complete identifier.
-- Fix: Pass exactly one identifier: the id, or every field of one @unique or @@unique.
+- Cause: The where of a unique operation holds no complete identifier, or holds one with an operator object (`{ id: { equals: 1 } }`) instead of a value. Other fields beside the identifier, a second identifier among them, are filters on the row, not part of the identifier.
+- Fix: Give the values of one identifier, a value each: the id, or every field of one @unique or @@unique. Put any filter beside them: where: { id, status: "PENDING" }.
 
 #### `V1008`
 
