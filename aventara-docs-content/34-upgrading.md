@@ -11,7 +11,7 @@ Aventara `1.0.0-rc.20` is the eighteenth published release candidate (`1.0.0-rc.
 
 ## From 1.0.0-rc.19 to 1.0.0-rc.20
 
-Two changes can alter what your code does: a unique `where` that held a second field beside the identifier now filters the row instead of being refused, and a `Float` that is `Infinity`, `-Infinity` or `NaN` is now a value on every path. The rest adds. Change the version numbers, run the generate steps and refresh the agent skills.
+Several changes can alter what your code does, and each row of the table below says what to do; a row that says "Nothing" needs no change. The two largest: a unique `where` that held a second field beside the identifier now filters the row instead of being refused, and a `Float` that is `Infinity`, `-Infinity` or `NaN` is now a value on every path. Change the version numbers, run the generate steps and refresh the agent skills.
 
 ### 1. Install the new versions
 
