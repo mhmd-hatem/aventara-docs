@@ -41,7 +41,7 @@ Response success codes are the same in the envelope and in the HTTP status: `cre
 | Argument | Shape | Notes |
 |---|---|---|
 | `where` | `{ field: value \| operators, AND?: [], OR?: [], NOT?: ... }` | A plain value is equality; `null` is `IS NULL`; keys at one level are ANDed. Relation filters: a to-one takes a nested `where` or `null`; a to-many takes `some`, `every`, `none`. |
-| `where` (unique variants) | an identifier: `{ id: 1 }` or `{ email: "..." }` | Must match exactly one active identifier of the Resource, else `V1007`. |
+| `where` (unique variants) | an identifier: `{ id: 1 }` or `{ email: "..." }`, plus optional filters (`{ id: 1, status: "PENDING" }`) | Must name every field of exactly one active identifier of the Resource, else `V1007`. A row the identifier names that fails the filters is the unique miss (`A2003`). The type is `AvFilteredUniqueWhereInput`. |
 | `select` | `["id", "name", { posts: { select: [...], where?, orderBy?, limit?, offset?, cursor? } }]` | Fields, and relations in object form to customize them. A nested `"$count"` reducer on a to-many relation changes its result shape. `"$defaults"` stands for the level's default projection (`["$defaults", "email"]` is the defaults plus `email`); valid in `select` only ([Querying](/docs/querying#defaults)). |
 | `include` | `["posts", "author"]` | Default scalars plus the named relations (default projection). |
 | `orderBy` | `{ field: "asc" \| "desc" }`, an array of those, or `{ field: { sort, nulls: "first" \| "last" } }` | `nulls` only on nullable fields that allow it. |

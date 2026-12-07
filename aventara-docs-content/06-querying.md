@@ -64,7 +64,7 @@ Filter operators depend on the field's type, and only advertised ones are accept
 
 Relation filters: a to-one relation takes a nested `where` directly (`{ author: { name: { contains: "A" } } }`) or `null`; a to-many relation takes `some`, `every` or `none`.
 
-`find.unique`, `update.unique`, `delete.unique` and `upsert.unique` take an identifier as `where`: `{ id: 1 }` or `{ email: "ada@example.com" }`.
+`find.unique`, `update.unique`, `delete.unique` and `upsert.unique` take an identifier as `where`: `{ id: 1 }` or `{ email: "ada@example.com" }`. The identifier may be followed by filters, as in Prisma: `where: { id: 1, status: "PENDING", expiresAt: { gt: now } }`. The other keys take the same filters as `update.first`, and a row the identifier names that does not meet them is the unique miss (`A2003`). An `upsert.unique` whose row misses the filters runs its create branch.
 
 ## select and include
 

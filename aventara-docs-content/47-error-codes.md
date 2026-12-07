@@ -133,8 +133,8 @@ Every code below has its own entry on this page, at `#` and the code in lower ca
 
 **Not found.** HTTP 404, thrown as `AvNotFoundError`.
 
-- Cause: A unique operation (find.unique, update.unique, delete.unique) matched no row, or a $connect names a record that does not exist. The operation fails, so no after hook runs. Under a policy, a row outside the caller's read scope is a miss too, and so is a single-row update or delete of a row the caller cannot read, so the answer does not reveal that the row exists. A row the caller can read but not change answers A4002.
-- Fix: Catch AvNotFoundError, or use a first-style operation, which answers A1001 with null. Check the $connect identifier.
+- Cause: A unique operation (find.unique, update.unique, delete.unique) matched no row: no row has the identifier, or the row it names misses the filters beside it (where: { id, status: "PENDING" } on a row whose status changed). Or a $connect names a record that does not exist. The operation fails, so no after hook runs. Under a policy, a row outside the caller's read scope is a miss too, and so is a single-row update or delete of a row the caller cannot read, so the answer does not reveal that the row exists. A row the caller can read but not change answers A4002.
+- Fix: Catch AvNotFoundError, or use a first-style operation, which answers A1001 with null. Read the row again when a filter beside the identifier missed. Check the $connect identifier.
 
 #### `A2004`
 
@@ -336,8 +336,8 @@ Example: the second step sends a number as a title.
 
 **Value outside accepted range.**
 
-- Cause: A number, length or size outside its range: a failed bound, length or size validator, a BigInt outside signed 64 bits, an AvZ.int() outside the safe integer range, or a transaction with no operations. Under A2004 it is also a value the database refused as too long or out of its range, a BigInt beyond what the data source's driver can bind among them (some bind at most ±(2^53 − 1)).
-- Fix: Send a value inside the range; check and params name the validator that failed.
+- Cause: A number, length or size outside its range: a failed bound, length or size validator, a BigInt outside signed 64 bits, an AvZ.int() outside the safe integer range, or a transaction with no operations. Under A2004 it is also a value the database refused as too long or out of its range, a BigInt beyond what the data source's driver can bind among them (some bind at most ±(2^53 − 1)), and different non-finite Float values (Infinity, -Infinity, NaN) in one operation where the adapter cannot send them together (the adapter's README says when).
+- Fix: Send a value inside the range; check and params name the validator that failed. For non-finite Floats the adapter cannot send together, send them in separate operations.
 
 #### `V1005`
 
@@ -357,8 +357,8 @@ Example: the second step sends a number as a title.
 
 **Invalid unique identifier shape.**
 
-- Cause: The where of a unique operation is not exactly one complete identifier.
-- Fix: Pass exactly one identifier: the id, or every field of one @unique or @@unique.
+- Cause: The where of a unique operation holds no complete identifier, or holds one with an operator object (`{ id: { equals: 1 } }`) instead of a value. Other fields beside the identifier, a second identifier among them, are filters on the row, not part of the identifier.
+- Fix: Give the values of one identifier, a value each: the id, or every field of one @unique or @@unique. Put any filter beside them: where: { id, status: "PENDING" }.
 
 #### `V1008`
 
@@ -480,7 +480,7 @@ Real messages, as a running server sends them:
 | `V1004` | `Value outside accepted range.` / `BigInt value is outside signed 64-bit range.` / `Value must be at most 80 characters long.` |
 | `V1005` | `Field "nope" is not available on Resource "User".` |
 | `V1006` | `Filter operator "regex" is not available on field "name".` / `Relation filter "category" is not available here: a nested $update or $delete filter on this relation takes scalar fields only.` |
-| `V1007` | `Unique selector must exactly match one active identifier on Resource "User".` |
+| `V1007` | `Unique where must hold the values of one active identifier on Resource "User", a value each (not an operator object); other fields beside them filter the row.` / `Unique selector must exactly match one active identifier on Resource "User".` |
 | `V1008` | `select and include are mutually exclusive.` / `Field "passwordHash" is not selectable.` |
 | `V1009` | `Cursor keys must exactly match the active ordered scalar fields.` |
 | `V1010` | `Transaction reference path is not present in the source projection.` / `Transaction reference names an operation that is not in this transaction.` / `Transaction reference source has no addressable single-row projection.` |
@@ -570,7 +570,7 @@ When the configuration cannot be built into contracts, `createFramework` (and `A
 
 #### `CONFIG_MOVED_PROPERTY`
 
-**A configuration key moved in rc.1.**
+**A configuration key moved in 1.0.0-rc.1.**
 
 - Cause: Configuration written for 1.0.0-rc.0: restrictions, entrypoint, fields, behaviors, transactions or pipelines.before/after.
 - Fix: Move it where the message says: restrictions to exposed + exemptions, entrypoint to api, fields to `resources.<R>.fields.<f>.definition`, transactions to transactionsStyle, before/after to pipelines.hooks.
@@ -794,7 +794,7 @@ One condition in `@aventara/prisma7-adapter` is not an error: the call runs and 
 | `CONFIG_REQUIRED` | `api is required` / `client.exposed is required when client.exemptions is set: true makes the exemptions hide, false makes them the only entries exposed` |
 | `CONFIG_UNKNOWN_PROPERTY` | `unknown configuration property: nope` |
 | `CONFIG_INVALID_VALUE` | `transactionsStyle must be "none", "server" or "interactive"` |
-| `CONFIG_MOVED_PROPERTY` | `restrictions moved in rc.1: use exposed + exemptions` |
+| `CONFIG_MOVED_PROPERTY` | `restrictions moved in 1.0.0-rc.1: use exposed + exemptions` |
 | `CONFIG_FORBIDDEN_IN_OVERLAY` | `client.resources.Post.fields.url.definition: definition is only allowed at root; a field is defined once and overlays only choose its visibility (define it at resources.Post.fields.url.definition)` |
 | `COMPILER_UNKNOWN_RESOURCE` | `resource "Nope" is not present in the canonical adapter model` |
 | `COMPILER_UNKNOWN_FIELD` | `field "nope" is neither discovered by the adapter nor defined at the root` |
