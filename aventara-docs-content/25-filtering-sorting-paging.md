@@ -195,7 +195,7 @@ A `where` tree has a limit on its nodes (`maxBooleanNodes`, 50 by default): over
 
 ### Filter types
 
-`@aventara/core` exports the types of a `where`, so a helper can name them: `AvWhereInput` for a whole `where`, and `AvScalarFilterOperands` for one field's operators (`equals`, `contains`, `not`, ...), which a `not` holds again. [Server-side usage](/docs/server-side-usage#a-helper-that-takes-or-returns-arguments) shows how to use them in a helper.
+`@aventara/core` exports the types of a `where`, so a helper can name them: `AvWhereInput` for a whole `where`, and `AvScalarFilterOperands` for one field's operators (`equals`, `contains`, `not`, ...), which a `not` holds again, and `AvFilteredUniqueWhereInput` for the `where` of a unique operation: an identifier with filters beside it. [Server-side usage](/docs/server-side-usage#a-helper-that-takes-or-returns-arguments) shows how to use them in a helper.
 
 ### Filtering through relations
 

@@ -42,7 +42,7 @@ AGENTS.md
 To refresh them after upgrading, run `aventara skill` in the project, with the CLI at your `@aventara/core` version:
 
 ```bash
-npx @aventara/cli@1.0.0-rc.19 skill
+npx @aventara/cli@1.0.0-rc.20 skill
 ```
 
 It reads the installed `@aventara/core`'s version and `ERRORS.md` (it runs none of your packages), then:
@@ -75,7 +75,7 @@ description: Build and change this project's Aventara API (NestJS or Next.js, Pr
 
 # Aventara
 
-Aventara turns the Prisma schema into a typed API: every model is a Resource with standard operations (`find`, `create`, `update`, `delete`, `upsert`), served at `api` (`/api`) and called from the generated frontend client. You configure the models' operations; you do not wrap them in controllers. Logic that is not one of those operations (a health check, a report, a webhook) goes in your own Nest controller or service, which calls `framework.application` and sits behind Nest guards. Written for `@aventara/core` 1.0.0-rc.19.
+Aventara turns the Prisma schema into a typed API: every model is a Resource with standard operations (`find`, `create`, `update`, `delete`, `upsert`), served at `api` (`/api`) and called from the generated frontend client. You configure the models' operations; you do not wrap them in controllers. Logic that is not one of those operations (a health check, a report, a webhook) goes in your own Nest controller or service, which calls `framework.application` and sits behind Nest guards. Written for `@aventara/core` 1.0.0-rc.20.
 
 There is one way to do each task. Follow these rules; the reference files hold the detail:
 
@@ -154,7 +154,7 @@ Rule of thumb: if the task is about what the data API exposes, how an operation 
 5. **Never cast types away.** No `as`, no `!`, no `any`, no `@ts-ignore` / `@ts-expect-error` to silence an Aventara type. The types are the contract: a type error names the exact key that is wrong (a misspelled field, an overlay granting what the root hid, a missing required field). Fix the key. A stage's `ctx` calls and `ctx.$args` inside a stage read the root's definitions from the generated `config-facts.generated.ts`: a Json field the root shapes reads as its shape and the root's `VIRTUAL` inputs are in `ctx.$args.data` (a field the root's or the `application` overlay's `compute.create` fills is optional in a `ctx` create, from `computed-fields.generated.ts`). Run `aventara:prepare` after changing a `definition` or a compute stage. One exception: in a transaction plan a step's guards, pipes and filters see a field that can take a reference as `string | AvTransactionReference<string>`, so narrow it with a type guard (`typeof title === "string"`); never cast. To get typed arguments in a stage, register it on the operation (`resources.<R>.operations.<family>.<variant>.pipelines`) inside a `defineResource` block; to type `ctx.<Resource>` calls, give the stage type your model (`AvAfterHook<Model>`).
 6. **Annotate stages in the `as const` config.** An inline arrow in `aventaraConfig` has no contextual type (TS7006). Declare it with its stage type (`const requireUser: AvGuard = (ctx) => …`) or move it into a `defineResource` block, where stages are typed from where they sit. A compute stage's type names the field's value type too (`const slug: AvComputeCreate<Model, string> = ({ data }) => …`); without it the stage returns `unknown` and is refused.
 7. **Fill server-side values with `compute.create`.** A required field the caller must not send (an owner id, a slug, a hash) gets `pipelines.compute.create`; that also makes it optional on create. A pipe cannot fill a missing required field: the framework refuses the create (`A2004`, `V1000`) before any pipe runs. Hiding a required field from a layer that still creates the Resource needs a `compute.create`, or startup fails with `COMPILER_HIDDEN_REQUIRED_FIELD`. A nested create counts only while the layer still creates or updates the parent that carries it; the error names that chain (`where "Activation" is created nested through "Technician.activations" when "Technician" is updated`), so exempt that relation (`fields: { activations: ["create", "update"] }`) or the parent's operation.
-8. **Validate values with `AvZ`.** Length, range, pattern, format and closed-set rules are field validators (`AvZ.maxLength(80)`, `AvZ.email()`, `AvZ.oneOf(["draft", "live"])`); a closed set the types should name is a Prisma `enum` instead, and an enum field takes no validator, an enum list only a length (`AvZ.minItems`, `AvZ.maxItems`); the type error says so. They are part of the contract, so the generated client checks them before sending. A rule across the call's fields is a guard or a pipe. A rule that reads the database (an order must still be open) can change between a guard's check and the write, because guards run before the transaction opens: re-check it in `hooks.before` with `forceTransaction: true` (or in the Resource's transaction stages), where a throw rolls back. A guard may check it first for a quick refusal, never as the only check. When two requests can race on one row, make the write the check: `update.first` with the expected state in its `where` (`reference/recipes.md`, Compare-and-set).
+8. **Validate values with `AvZ`.** Length, range, pattern, format and closed-set rules are field validators (`AvZ.maxLength(80)`, `AvZ.email()`, `AvZ.oneOf(["draft", "live"])`); a closed set the types should name is a Prisma `enum` instead, and an enum field takes no validator, an enum list only a length (`AvZ.minItems`, `AvZ.maxItems`); the type error says so. They are part of the contract, so the generated client checks them before sending. A rule across the call's fields is a guard or a pipe. A rule that reads the database (an order must still be open) can change between a guard's check and the write, because guards run before the transaction opens: re-check it in `hooks.before` with `forceTransaction: true` (or in the Resource's transaction stages), where a throw rolls back. A guard may check it first for a quick refusal, never as the only check. When two requests can race on one row, make the write the check: the expected state in the write's `where`, `update.first` on its own, `update.unique` (identifier plus filters) inside a plan that must roll back when it loses (`reference/recipes.md`, Compare-and-set).
 9. **Read the user from `ctx.$state`.** Declare it once (`declare module "@aventara/core" { interface AvState { user?: … } }`), set it from `AventaraModule`'s `state` option (Next.js: `Aventara`'s `state`) for remote requests or a call's `{ state }` option (server code), and read `ctx.$state.user` in every stage. Never parse headers again in each stage. Nest guards, interceptors and pipes (`APP_GUARD`, Passport's `AuthGuard`, `@nestjs/throttler`) never run on Aventara's routes (`<api>/_*`), and on Express neither does `MiddlewareConsumer` middleware: only `app.use(...)` does. Find the user in `app.use` middleware and hand it over with `state`; authorize in Aventara guards. A `state` function may throw `new AvError("A4001", "…")` to refuse with `403`; one that rejects with an object whose `status` or `statusCode` is the number `401` or `403` (Better Auth's `APIError` for a bad API key) answers `401 A4000` or `403 A4001` too, on HTTP and in-process calls, with nothing of the rejection sent. A thrown `AvError` answers its own code; on HTTP any other rejection is `500 A3000`, and in process it rejects the call unchanged. There is no built-in rate limit: add one with `app.use(rateLimit(…))`. CORS is not access control.
 10. **Side effects that must commit with the write: `forceTransaction` + an `after` hook.** Set `forceTransaction: true` on the operation and write the related rows (an outbox event, a counter) through `ctx.<Resource>` or `ctx.$sql` in its `after` hook. Without it the write has already committed when the hook runs.
 11. **Errors are codes.** Branch on `code` or the error class (`AvNotFoundError`, `AvValidationError`, …), never on a message. Throw `new AvError("A4000", "Sign in first.")` from a stage to answer a code. Which class each code throws: `reference/client.md`, Errors. Look up any code in `reference/errors.md` (or `AvErrorCatalog[code]` from `@aventara/core`); a startup diagnostic carries its `docs` URL.
@@ -175,7 +175,8 @@ Rule of thumb: if the task is about what the data API exposes, how an operation 
 | Fill in or derive a field's value | compute | `resources.<R>.fields.<f>.pipelines.compute` (`create`, `update`, `read`) |
 | Check a rule that depends on stored rows (a status transition, stock not negative) | a `before` hook reading through `ctx`, with `forceTransaction` when it must hold at commit | `pipelines.hooks.before` |
 | Set a value from such a rule (`NEW.x = …`) | a `before` hook returning `{ data: { … } }` (create.one, update.first, update.unique) | `pipelines.hooks.before` at the variant |
-| React after a write (event, audit row, counter) | an `after` hook writing through `ctx` (the row's id is `ctx.$written`), with `forceTransaction` when it must commit with the write | `pipelines.hooks.after` |
+| React after a write with a side effect (audit row, notification, counter) | an `after` hook writing through `ctx` (the row's id is `ctx.$written`), with `forceTransaction` when it must commit with the write | `pipelines.hooks.after` |
+| Hand back a row the caller needs in the answer (the created lines of an order) | a nested `$create` in the write's `data`, or a step of a transaction plan; never an `after` hook | the write's own arguments, or `framework.transaction([...])` |
 | Wrap execution (timing, a server-side cache, retries, `AsyncLocalStorage`) | an interceptor | `pipelines.interceptors` |
 | Let the browser or a CDN keep a read's answer | `cache({ for, maxAge })` | `pipelines.cache` on a `find`: layer, Resource, family or variant |
 | Turn an error into an answer | a filter | `pipelines.filters` |
@@ -301,6 +302,7 @@ Order by a unique field so pages neither skip nor repeat rows. For a large table
 | `BigInt` | `bigint` |
 | `Decimal` | `AvDecimal`, from the generated client: `new AvDecimal("12.50")`, read with `toString()`; it does no arithmetic |
 | `Bytes` | `Uint8Array` |
+| `Float` | `number`, `Infinity`, `-Infinity` and `NaN` included |
 | `Json` | the JSON value as it is |
 
 The client converts to and from the strings on the wire for you. To type a component's props, import the generated types: each Resource's (`Post`, `PostWhere`, `PostCreateData`, …, each only when the operation it belongs to is exposed) and each enum, as a type and an `as const` object.
@@ -371,6 +373,7 @@ const [user, created] = await avClient.transaction([author, post]); // one resul
 - A Json field takes a `$ref` only as its whole value, from another Json field (one from another type is `A2007` / `V1011`). Inside a Json value nothing is a reference: a nested `$ref` is stored as the reference object (`{ $ref: { operation, fingerprint, path } }`), unresolved. The types accept both mistakes, so don't write them. A Json value can't have `$ref` as its own root key in any call: `meta: { $ref: "#/$defs/x" }` is read as a `$ref` directive and refused with `A2004` (`V1006`, or `V1001` for other shapes); nested one level down it is data. To build Json from an earlier step's result, add a `VIRTUAL` input field, write the `$ref` there, and build the Json in the Json field's `compute.create` / `compute.update`, which runs after references resolve.
 - A step is any operation the contract lists. To delete or update many rows in a plan, use one `delete.count` / `update.count` step: it answers a number and is one step and one write. Prisma has no `delete.many` (`A2002` / `V1006`; the driver can't return deleted rows), so do not write one `delete.unique` per row: the plan holds `maxTransactionOperations` steps (20 by default, `A2009`). A `*.many` or `*.count` step cannot be a `$ref` source (`A2007` / `V1010`).
 - A failing step rolls every step back and throws its error, with `error.cause.operation` the failing step's index.
+- A step that may run only while the row still holds what the caller expects (two people approving one request): `update.unique` with the expected values beside the identifier, `where: { id, status: "PENDING" }`. A unique `where` takes the same filters as `update.first`'s next to the identifier. A row that no longer matches throws `AvNotFoundError` (`A2003`) and the plan rolls back.
 - The client has no `tx` and no `transaction` when the server's client layer sets `transactionsStyle: "server"` or `"none"`; such a write goes in one server-side operation or a hook, or runs in server code.
 - Server code: `framework.transaction([framework.appTx.…])`, the same `$ref`s. In Next.js, `avApp.appTx` with `avApp.transaction([...])`, or `avClient.tx` with `avClient.transaction([...])` from `@/aventara/server`, never mixed in one list.
 
@@ -665,16 +668,18 @@ root
   application    overlay for your server code (framework.application, appTx, ctx calls)
   client         overlay for remote callers (HTTP, the generated client)
   agent          overlay for AI agents over MCP, plus extends: "client" | "application" | "root"
-  -- the six layer keys, at the root and in every overlay --
+  -- the layer keys, at the root and in every overlay --
   exposed            true: exemptions hide; false: exemptions are all that is exposed
   exemptions         { resources: { <R>: true | { operations?, fields? } } }
   transactionsStyle  "interactive" | "server" | "none"   (see Transactions)
   limits             { maxListLimit, maxNestingDepth, maxTransactionOperations, maxTransactionWrites, maxBooleanNodes, maxJsonDepth, maxRequestBytes, maxAll, maxAllConcurrency }
+  forceTransaction   true: every write of the layer runs as a one-step transaction (a read never does)
   pipelines          { guards, pipes, hooks: { before, after }, interceptors, filters, cache }   cache: find only, never in application or agent (see Caching reads)
   resources
     <Resource>
       managedElsewhere               root only: true when another service owns and migrates the table: read and joined, never written
       pipelines                      every operation of the Resource
+      forceTransaction               true: every write of the Resource runs as a one-step transaction (a read never does)
       operations
         <family>                     find | create | update | delete | upsert
           pipelines                  every variant of the family
@@ -707,7 +712,7 @@ root
 | field `compute` | Chained: the root's stage runs, then the overlay's, which receives the root's result as `value`. |
 | field `definition` | Root only (`CONFIG_FORBIDDEN_IN_OVERLAY` in an overlay). |
 | `managedElsewhere` | Root only (`CONFIG_FORBIDDEN_IN_OVERLAY` in an overlay). |
-| `forceTransaction` | Forced when the root or the operation's overlay sets it. Under an effective `transactionsStyle: "none"` in that layer it is a startup error (`CONFIG_INVALID_VALUE`) and a type error; `"server"` allows it. To keep forced transactions while refusing client plans, set `client: { transactionsStyle: "server" }` (Transactions, below). |
+| `forceTransaction` | Override, the narrower setting wins: a Resource's value over the layer's, an overlay's over the root's, and `false` turns a wider `true` off. A family's or variant's `true` is never turned off by a wider level. A layer or Resource value forces writes only. Under an effective `transactionsStyle: "none"` in that layer a `true` anywhere is a startup error (`CONFIG_INVALID_VALUE`) and a type error; `"server"` allows it. To keep forced transactions while refusing client plans, set `client: { transactionsStyle: "server" }` (Transactions, below). |
 
 An override wins when present, not when truthy (`false` overrides). An explicit `undefined` is refused: leave the key out. The `agent` layer narrows the layer it `extends` (default `"client"`).
 
@@ -846,11 +851,13 @@ Also: the arguments land in the URL (server and proxy logs, history), so never c
 | `BigInt` | `bigint` | base-10 string; a JSON number is refused (`V1001`) |
 | `Decimal` | `AvDecimal` (from `@aventara/core`; holds the digits, does no arithmetic) | decimal string |
 | `Bytes` | `Uint8Array` | base64 |
+| `Float` | `number`, `Infinity`, `-Infinity` and `NaN` included | a JSON number; `Infinity`, `-Infinity` and `NaN` as the strings `"Infinity"`, `"-Infinity"`, `"NaN"` |
 
 - A validator bound is written in the field's own type: `AvZ.gte(0n)` on a `BigInt`, a `Date` on a `DateTime`.
 - An `AvZ` Json shape has no `bigint` node, and `AvZ.int()` is a safe integer only: keep 64-bit amounts inside Json as strings.
 - `bigint` and `Date` are not JSON-serializable: a Nest controller that returns a server-side result holding one answers `500`. Convert first (`value.toString()`, `date.toISOString()`).
 - On SQLite a `Decimal` is a 64-bit float (15 significant digits); use `BigInt` minor units for money there.
+- On SQLite a `Float` `NaN` is stored as NULL: refused on a required column, stored as NULL on a nullable one, and `equals: NaN` or `not: NaN` matches no row.
 
 ## The adapter's options and the database
 
@@ -937,6 +944,8 @@ framework validation (required create fields included, top level and nested; a f
 on a failure after validation: filters, inner to outer; the first that handles it wins
 ```
 
+An interceptor that returns rows it built itself (`rows.map((row) => ({ ...row }))`) owns their values: a `Float` there must be finite, or the call answers `500 A3000`. A stored `Infinity`, `-Infinity` or `NaN` passes only in the rows `next()` returned, unchanged where it stands; change another field of those rows in place instead of copying them.
+
 A call refused by policy admission, a guard, the re-check, a validator or the policy write check's pass 1 runs no interceptor and no hook. A refusal of pass 2, or of a before hook's values, is the call's answer whatever an interceptor or a filter makes of it, with pass 1's code. A `unique` operation that matches no row fails at the operation (`AvNotFoundError`, `A2003`); no `after` hook runs.
 
 With `forceTransaction` (or as a step of a transaction plan), framework validation, policy admission, guards, pipes and the validators of every literal value the caller sent run before the transaction; a refusal there opens nothing. Then: `BEGIN -> the Resource's transaction stages -> validators of $ref values (and of what a transaction pipe changed) -> write compute -> re-check (values compute set or changed) -> policy write check (pass 1) -> interceptors -> hooks.before -> pass 2 (a hook's values) -> adapter call -> hooks.after -> interceptors -> output validation -> COMMIT`. A refusal inside, an output that fails output validation (`A3000`) included, rolls the transaction back. The hooks' `ctx` calls and `ctx.$sql` join it; the guards' and pipes' calls do not. So a guard's database check can be stale by the time the write commits (check-then-act): re-check a rule that must hold at commit in `hooks.before` or a transaction stage. `forceTransaction` needs transactions: under an effective `transactionsStyle: "none"` it is a startup error (`CONFIG_INVALID_VALUE`). Besides a family or variant, `forceTransaction: true` may be set on a layer (`forceTransaction`, every write of that layer) or a Resource (`resources.<R>.forceTransaction`, every write of it; a read is never forced this way). An explicit value wins like `limits`: the Resource's over the layer's, an overlay's over the root's, so `forceTransaction: false` turns a wider `true` off. A family's or variant's `true` is not turned off by them.
@@ -1004,7 +1013,7 @@ export const post = defineResource<Model>()("Post", {
 ```
 
 - A before hook's `{ data }` holds the row's own scalar fields only, no relation or nested write. Hooks run in stage order (layer, Resource, family, variant; root, then overlay at each): a later hook's value replaces an earlier one's, and every hook's replaces write compute's. The values are judged as compute's are: the field validators (`A2004`), the root's on a hidden field (`A3000`), Aventara's own checks (`A3004`), then the policy write check's pass 2: the policy's rules, not the caller's field write grants, as for compute. They may set any writable scalar, identifiers included, as pipes and compute may (setting the primary key moves the row). Any other return, or a value on another operation, answers `A3004`.
-- An after hook's `{ result }` is merged into the answer, so a hook that changed the row hands back the new values. The merge goes through relations only: a to-one relation recurses into the row the answer holds (a value for a relation read as `null` or not read, or one naming another row's identifier, answers `A3004`), and a to-many relation is a list whose elements each name the related row's identifier and are merged into the answer's element with that identifier (an element without it answers `A3004`; one the answer does not hold is dropped). The related rows' identifiers are read with the write whatever the caller selected. In a `$count` relation (`{ data, count }`) the elements are matched in `data` and `count` stays as read; return a plain list, never the envelope. Every other value replaces whole (a Json, a `Date`, bytes, a decimal), `null` sets null and a key left out keeps its value. The merged answer is then projected to the caller's `select`/`include` and the layer's exposure, and read compute runs on it: a field the caller did not select, or the layer hides, never reaches the caller. A policy's per-row read checks are not run again on the merged values: return only values the caller may read. Hooks run inner to outer (variant, family, Resource, layer); a later hook's result is merged over an earlier one's, and each hook is told the answer as merged so far. A value its field does not take, a result on a write that matched no row (`update.first` answering `null`), anything else a hook returns, or a result on another operation (a delete, a bulk write, a read) answers `A3004`. Without a transaction the write has committed by then: put the hook under `forceTransaction` so a refusal rolls it back.
+- An after hook's `{ result }` is merged into the answer, so a hook that changed the row hands back the new values. The merge goes through relations only: a to-one relation recurses into the row the answer holds (a value for a relation read as `null` or not read, or one naming another row's identifier, answers `A3004`), and a to-many relation is a list whose elements each name the related row's identifier and are merged into the answer's element with that identifier (an element without it answers `A3004`; one the answer does not hold is dropped). The related rows' identifiers are read with the write whatever the caller selected. In a `$count` relation (`{ data, count }`) the elements are matched in `data` and `count` stays as read; return a plain list, never the envelope. Every other value replaces whole (a Json, a `Date`, bytes, a decimal), `null` sets null and a key left out keeps its value. The merged answer is then projected to the caller's `select`/`include` and the layer's exposure, and read compute runs on it: a field the caller did not select, or the layer hides, never reaches the caller. A policy's per-row read checks are not run again on the merged values: return only values the caller may read. An after hook is for side effects, not for rows the caller needs: a to-many row the answer did not hold is dropped, so create it with a nested `$create` in the write or as a plan step, where the answer carries it. Hooks run inner to outer (variant, family, Resource, layer); a later hook's result is merged over an earlier one's, and each hook is told the answer as merged so far. A value its field does not take, a result on a write that matched no row (`update.first` answering `null`), anything else a hook returns, or a result on another operation (a delete, a bulk write, a read) answers `A3004`. Without a transaction the write has committed by then: put the hook under `forceTransaction` so a refusal rolls it back.
 
 ## Request rules versus row rules
 
@@ -1336,7 +1345,24 @@ export class PostReader {
 }
 ```
 
+A script or a backfill has no Nest or Next host: build the Framework the same way with `createFramework({ ...aventaraConfig, adapter: await createPrismaAdapter({ ...adapter, client }) })` and a `PrismaClient` you create, then call `framework.application`. Loading your app's TypeScript is the job of your TS runner (`tsx scripts/backfill.ts`), not Aventara's.
+
 `framework.application` calls resolve the data and throw the code's `AvError` subclass; `find.first` resolves `null` instead of throwing. Bulk delete or update inside a plan: `framework.appTx.<R>.delete.count({ where })` / `update.count`, one step and one write (Prisma has no `delete.many`; a `delete.unique` per row hits the 20-step limit). Several writes that must succeed together: `framework.transaction([framework.appTx.Post.create.one(…), …])`, using one step's result in another with `$ref` (`reference/client.md`, Transactions), or `ctx.$transaction(async (tx) => …)` inside a stage.
+
+## Sums and group-bys
+
+A Resource has `find.unique`, `first`, `many` and `count`, and no `aggregate` or `groupBy`; core adds them after 1.0. Until then, run the sum as a `select` in a `$sql` step. It is a read Aventara does not see: exposure, guards and the policy do not run on it, so decide who may ask for it before the query runs, and write nothing from it.
+
+```ts
+const since = new Date("2026-01-01");
+const [rows] = await framework.transaction([
+  framework.appTx.$sql<{ day: string; total: bigint }>`
+    select to_char("createdAt", 'YYYY-MM-DD') as day, sum("total") as total
+    from "Order" where "createdAt" >= ${since} group by day order by day`,
+]);
+```
+
+The rows come back as the database returns them: a `sum` can be a `bigint` (or an `AvDecimal` on PostgreSQL `numeric`), which a JSON answer cannot carry, so convert it first. On SQLite a long report blocks the event loop; run it off the main thread.
 
 ## Server surfaces
 
@@ -1466,7 +1492,22 @@ if (closed === null) {
 }
 ```
 
-`update.first` (and `delete.first`) runs two statements in one transaction, a read and then a write with the same `where` asserted again: the second of two racing calls resolves `null` (`A1001`, no row matched), whether its read missed or the row stopped matching before its write; nothing is written. Inside a transaction plan the losing step answers the miss and the plan continues: if the plan must be all-or-nothing, refuse in a stage or hook when the step answers `null` (throw an `AvError`), or check the step result. Under the database's default isolation that is the only losing outcome. With `isolationLevel` `RepeatableRead` or `Serializable` in the adapter's `transactionOptions` (or the call inside such a transaction with other writes), PostgreSQL may refuse the losing write instead: `AvConflictError` `A2013`, which may succeed if sent again. An `after` hook that must write the side effect (an event, a number from a counter) goes on `update.first` with `forceTransaction: true`. The update's answer is read before that hook runs. To answer with what the hook wrote, return it from the hook: `return { result: { number } }` is merged into the answer and projected to the caller's `select`, so a field the caller did not ask for, or the layer hides, is dropped. Never replace the result with a fresh `ctx` read in an interceptor: a `ctx` call is application-origin, so a read with the default fields carries fields the `client` layer hides and a remote caller gets `500 A3000`.
+`update.first` (and `delete.first`) runs two statements in one transaction, a read and then a write with the same `where` asserted again: the second of two racing calls resolves `null` (`A1001`, no row matched), whether its read missed or the row stopped matching before its write; nothing is written. Under the database's default isolation that is the only losing outcome. With `isolationLevel` `RepeatableRead` or `Serializable` in the adapter's `transactionOptions` (or the call inside such a transaction with other writes), PostgreSQL may refuse the losing write instead: `AvConflictError` `A2013`, which may succeed if sent again. An `after` hook that must write the side effect (an event, a number from a counter) goes on `update.first` with `forceTransaction: true`. The update's answer is read before that hook runs. To answer with what the hook wrote, return it from the hook: `return { result: { number } }` is merged into the answer and projected to the caller's `select`, so a field the caller did not ask for, or the layer hides, is dropped. Never replace the result with a fresh `ctx` read in an interceptor: a `ctx` call is application-origin, so a read with the default fields carries fields the `client` layer hides and a remote caller gets `500 A3000`.
+
+Inside a transaction plan that must be all-or-nothing, use `update.unique` with the expected state beside the identifier. Its `where` takes the same filters as `update.first`'s, next to the identifier, which stays required. A row that no longer matches is the unique miss, `AvNotFoundError` `A2003`, and the whole plan rolls back:
+
+```ts
+const [closed] = await framework.transaction([
+  framework.appTx.Ticket.update.unique({
+    where: { id: ticketId, status: "OPEN" },
+    data: { status: "CLOSED" },
+    select: ["id", "status"],
+  }),
+  framework.appTx.AuditLog.create.one({ data: { action: `ticket ${ticketId} closed` } }),
+]);
+```
+
+Any filter `update.first` takes fits beside the identifier: `where: { id, status: "PENDING", expiresAt: { gt: new Date() } }`. Of two requests racing, one commits and the other's plan fails with `A2003` at the compare-and-set step (`cause.operation` is its index), writing nothing. `delete.unique`, `find.unique` and `upsert.unique` take the same `where`; an `upsert.unique` whose row misses the filter goes to its create branch, which meets the unique constraint when the row exists (`AvConflictError` `A2008`). An `update.first` step that misses answers `null` instead, and the plan continues.
 
 ## Testing
 

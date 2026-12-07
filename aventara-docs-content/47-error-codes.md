@@ -480,7 +480,7 @@ Real messages, as a running server sends them:
 | `V1004` | `Value outside accepted range.` / `BigInt value is outside signed 64-bit range.` / `Value must be at most 80 characters long.` |
 | `V1005` | `Field "nope" is not available on Resource "User".` |
 | `V1006` | `Filter operator "regex" is not available on field "name".` / `Relation filter "category" is not available here: a nested $update or $delete filter on this relation takes scalar fields only.` |
-| `V1007` | `Unique selector must exactly match one active identifier on Resource "User".` |
+| `V1007` | `Unique where must hold the values of one active identifier on Resource "User", a value each (not an operator object); other fields beside them filter the row.` / `Unique selector must exactly match one active identifier on Resource "User".` |
 | `V1008` | `select and include are mutually exclusive.` / `Field "passwordHash" is not selectable.` |
 | `V1009` | `Cursor keys must exactly match the active ordered scalar fields.` |
 | `V1010` | `Transaction reference path is not present in the source projection.` / `Transaction reference names an operation that is not in this transaction.` / `Transaction reference source has no addressable single-row projection.` |
