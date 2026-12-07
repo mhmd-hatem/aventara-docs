@@ -7,11 +7,44 @@ section: about
 
 # Changelog
 
-`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth and `1.0.0-rc.19` is the seventeenth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth and `1.0.0-rc.20` is the eighteenth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+
+## 1.0.0-rc.20
+
+The current release, published under the `rc` dist-tag (install with `@rc`). `update.unique`, `delete.unique`, `upsert.unique` and `find.unique` take filters beside the identifier, and a `Float` can be `Infinity`, `-Infinity` or `NaN`. Upgrading from rc.19: see [Upgrading](/docs/upgrading#from-100-rc19-to-100-rc20).
+
+**Operations**
+
+- `update.unique`, `delete.unique`, `upsert.unique` and `find.unique` take filters beside the identifier in their `where`, as Prisma's unique `where` does: `where: { id, status: "PENDING", expiresAt: { gt: now } }`. The identifier stays required, with a value for each of its fields. The other keys take the same filters as `update.first`'s `where`, and a field the layer does not filter on is refused the same way. A row the identifier names that does not meet the filters is the unique miss, `AvNotFoundError` `A2003`, so a compare-and-set step inside `framework.transaction([...])` rolls the whole plan back when it loses. An `upsert.unique` whose row misses the filters runs its create branch, as Prisma's does.
+- A `__proto__`, `constructor` or `prototype` key beside the identifier is a field name like any other: the Resource has no such field, so the call answers `V1005` before the adapter is reached.
+- A `where` that names its identifier with an operator object (`where: { id: { equals: 1 } }`) is refused with `V1007` instead of `V1001`, and the `V1007` message of a unique operation's `where` changed.
+
+**Floats**
+
+- A `Float` can be `Infinity`, `-Infinity` or `NaN` everywhere. Before, a row holding one could not be read: every read that returned it failed with `500 A3000`. On SQLite a `Float` written as `Number.MAX_VALUE` is stored as `Infinity`, and PostgreSQL stores all three values as given.
+- In process (`framework.application`, `framework.client`, transactions, `ctx` calls) and in the generated client such a value is the number. On the wire (HTTP, MCP, `POST /_transactions`) it is the JSON string `"Infinity"`, `"-Infinity"` or `"NaN"`, the way a `BigInt` is its digits; a finite `Float` is still a JSON number. `AvProtocol.scalarFormats.float` is the grammar, and `AvWireScalarForms["float"]` is `number | "Infinity" | "-Infinity" | "NaN"`.
+- A `Float` you send may be non-finite too, and it reaches the database as given (`V1004` no longer refuses it). Over the wire, send the name as a string; any other string is refused with `V1003`. A non-finite number inside a `Json` value is still refused: JSON has no number for it.
+- The database answers as Prisma's own client does. SQLite keeps `NaN` as NULL: a `NaN` for a required column is refused with `422 A2004`, a `NaN` for a nullable column is stored as NULL with no error, and a filter `equals: NaN` or `not: NaN` matches no row. PostgreSQL stores all three values and refuses `Number.MAX_VALUE` with `422 A2004`.
+- A value your own code produces is still held to a finite number: a computed field, an after hook's `{ result }`, an interceptor's own answer and a change an interceptor makes to the rows it was handed. An interceptor that copies the rows (`rows.map((row) => ({ ...row }))`) owns their values, so a stored `Infinity` in a copy is an error; return the rows `next()` gave you to keep it. A non-finite one there is a server error (`A3000`, or `A3004` for a hook), reported to your diagnostics.
+- `avDehydrate` (Next.js) tags a non-finite number as `{ "$av": "float", "v": "Infinity" }`, and `avHydrate` turns it back into the number.
+
+**Filters, hooks and diagnostics**
+
+- When a `ctx.<Resource>` call or a `ctx.$sql` statement inside a hook fails on a database error, and the hook runs in a transaction that this failure rolls back (an operation with `forceTransaction`, a step of a transaction plan, or a Resource's transaction stage), a filter now sees the database's own error, the same error it sees when the operation's own write fails that way. Before, the filter only got the `A3001` "Adapter execution failed." error with nothing of the cause, so a filter that answers a lock wait or a busy SQLite database as a retryable `409 A2013` worked for the operation's own write and not for a write made in a hook. Outside such a transaction nothing changes: the operation's own write may already be saved, so the filter still gets the `A3001` error and should not answer "nothing was saved". The hook itself always gets the `A3001` `AvError`, and an error no filter handles is still answered `500 A3001`.
+- When an `AvError`'s `details` are not sent to the caller (over 1,000 characters as JSON, nested deeper than 16 levels, or not plain JSON data), the diagnostics sink gets an `Error` that says the details were dropped, why, and shows the value as readable, truncated text (at most 300 characters, 20 entries per object or array, 4 levels and 80 characters per string). Before, it got the bare object, which a sink printed as `[object Object]`.
+
+**Configuration and types**
+
+- `forceTransaction: true` under a `transactionsStyle` of `"none"` is a type error on the `forceTransaction` key, with a message saying what to change. In a spread configuration, every key of the configuration used to be marked `never`.
+- `AvFilteredUniqueWhereInput` is exported: the `where` of a unique operation, an identifier with filters beside it.
+
+**Agent skills**
+
+- The agent skill says that `forceTransaction` can be set on a layer and on a Resource and that the narrower setting wins, shows how to run a sum or group-by report with a `$sql` step until core has aggregate operations, says how a script or backfill builds the Framework without a host, and says that a row the caller needs in the answer is a nested `$create` or a transaction plan step, never an `after` hook. Both skills show the compare-and-set plan form with a filtered unique `where`.
 
 ## 1.0.0-rc.19
 
-The current release, published under the `rc` dist-tag (install with `@rc`). `A2014` is retired: a compare-and-set that loses a race answers the ordinary miss. A host's `state` is told whether the request only reads, `forceTransaction` can be set on a layer and a Resource, an `AvError` can carry structured `details`, and `AvZ.uniqueItems()` checks a Json array. Upgrading from rc.18: see [Upgrading](/docs/upgrading#from-100-rc18-to-100-rc19).
+`A2014` is retired: a compare-and-set that loses a race answers the ordinary miss. A host's `state` is told whether the request only reads, `forceTransaction` can be set on a layer and a Resource, an `AvError` can carry structured `details`, and `AvZ.uniqueItems()` checks a Json array. Upgrading from rc.18: see [Upgrading](/docs/upgrading#from-100-rc18-to-100-rc19).
 
 **Operations and errors**
 
