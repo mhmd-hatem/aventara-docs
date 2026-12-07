@@ -54,11 +54,13 @@ Last, refresh both agent skills: run `npx @aventara/cli@1.0.0-rc.20 skill` (`pnp
 | `framework.client` takes wire values: a JavaScript `Infinity` number is refused with `V1003`. | Send `"Infinity"` there, or use `framework.application`. |
 | The generated client refuses a non-finite number it cannot send with `AvValidationError` (`A2004`) and the server's code (`V1004` inside a `Json` value, `V1001` in an `Int`, a `BigInt` or a `limit`); before, a plain `TypeError`. | Regenerate the client. Code that caught the `TypeError` must catch `AvValidationError`. |
 | A refusal's issue no longer carries a path that points at a value the caller did not send (one a pipe, a hook, a `ctx` call or a policy scope supplied, or one a pipe changed). A failed `ctx.<Resource>` call's issue paths point into that call's own arguments, so a stage that rethrows its error shows no path against the outer caller's arguments. | Nothing, unless code read `path` of such an issue. |
+| An issue for a filter you sent beside the identifier of a unique `where` keeps its path: `update.unique({ where: { id: 3, amount: "Infinity" }, ... })` on the Prisma 7 adapter answered the `where.amount` issue with no path and now has `["arguments", "where", "amount"]`, as `update.first` already gave. This holds for all four unique operations, a compound identifier, and filters inside `OR`, `AND` and `NOT`. | Nothing, unless code or a test expected no `path` on such an issue. |
 | SQLite keeps `NaN` as NULL, as Prisma's client does: a `NaN` for a required column is refused with `422 A2004`, a `NaN` for a nullable column is stored as NULL with no error, and a filter `equals: NaN` or `not: NaN` matches no row. PostgreSQL stores all three values and refuses `Number.MAX_VALUE` with `422 A2004`. On SQLite a `Float` written as `Number.MAX_VALUE` is stored as `Infinity`. | Nothing. |
 | A value your own code produces is still held to a finite number: a computed field, an after hook's `{ result }`, an interceptor's own answer and a change an interceptor makes to the rows it was handed. A non-finite one there is a server error (`A3000`, or `A3004` for a hook). An interceptor that copies the rows (`rows.map((row) => ({ ...row }))`) owns their values, so a stored `Infinity` in a copy is an error. | Return the rows `next()` gave you to keep a stored `Infinity`. |
 | When a `ctx.<Resource>` call or a `ctx.$sql` statement inside a hook fails on a database error and the hook runs in a transaction that this failure rolls back (an operation with `forceTransaction`, a step of a transaction plan, or a Resource's transaction stage), a filter sees the database's own error, as for the operation's own write. Before, it got the bare `A3001` error. Outside such a transaction a filter still gets the `A3001` error. The hook itself always gets the `A3001` `AvError`. | Nothing. A filter that answers a lock wait or a busy SQLite database as `409 A2013` now works for a write made in a hook, in these transactions ([Pipelines](/docs/pipelines#forcetransaction)). |
 | When an `AvError`'s `details` are not sent (over 1,000 characters as JSON, deeper than 16 levels, or not plain JSON data), the diagnostics sink gets an `Error` that says they were dropped, why, and shows the value as readable text, truncated at 300 characters (20 entries per object or array, 4 levels, 80 characters per string). Before it got the bare object. | Nothing. A sink that printed `[object Object]` now prints text. |
 | `forceTransaction: true` under a `transactionsStyle` of `"none"` is a type error on the `forceTransaction` key, with a message saying what to change. In a spread configuration, every key used to be marked `never`. | Nothing. |
+| The `CONFIG_MOVED_PROPERTY` messages name the release in full: "restrictions moved in 1.0.0-rc.1: use exposed + exemptions" instead of "restrictions moved in rc.1: ...", and the code's description reads "A configuration key moved in 1.0.0-rc.1." The READMEs, `ERRORS.md`, the skills and the type declarations' comments name releases in full too. | Change code or tests that match the old message text. |
 | The agent skill says that `forceTransaction` can be set on a layer and a Resource and the narrower setting wins, shows a `$sql` step for a sum or group-by report, says how a script or backfill builds the Framework without a host, says a row the caller needs in the answer is a nested `$create` or a plan step, never an `after` hook, and both skills show the filtered compare-and-set plan. The agent skill, the client skill and the error catalog name the new version. | Refresh the skills (step 1). |
 
 ## From 1.0.0-rc.18 to 1.0.0-rc.19
@@ -864,15 +866,15 @@ Each old key is a `CONFIG_MOVED_PROPERTY` at startup. `createFramework` (or `Ave
 
 ```ts
 // error.name === "AvConstructionError"
-// error.message === "Aventara framework configuration validation failed: CONFIG_MOVED_PROPERTY at restrictions: restrictions moved in rc.1: use exposed + exemptions (+1 more)"
+// error.message === "Aventara framework configuration validation failed: CONFIG_MOVED_PROPERTY at restrictions: restrictions moved in 1.0.0-rc.1: use exposed + exemptions (+1 more)"
 {
   stage: "configuration",
   diagnostics: [
-    { code: "CONFIG_MOVED_PROPERTY", path: "restrictions", message: "restrictions moved in rc.1: use exposed + exemptions" },
+    { code: "CONFIG_MOVED_PROPERTY", path: "restrictions", message: "restrictions moved in 1.0.0-rc.1: use exposed + exemptions" },
     {
       code: "CONFIG_MOVED_PROPERTY",
       path: "behaviors",
-      message: "behaviors moved in rc.1: use resources.<Resource>.fields.<field>.pipelines.compute",
+      message: "behaviors moved in 1.0.0-rc.1: use resources.<Resource>.fields.<field>.pipelines.compute",
     },
   ],
 }
@@ -881,8 +883,8 @@ Each old key is a `CONFIG_MOVED_PROPERTY` at startup. `createFramework` (or `Ave
 The rest of these docs abbreviate a diagnostic to one line, `stage  code  path: message`:
 
 ```text
-configuration  CONFIG_MOVED_PROPERTY  restrictions: restrictions moved in rc.1: use exposed + exemptions
-configuration  CONFIG_MOVED_PROPERTY  behaviors: behaviors moved in rc.1: use resources.<Resource>.fields.<field>.pipelines.compute
+configuration  CONFIG_MOVED_PROPERTY  restrictions: restrictions moved in 1.0.0-rc.1: use exposed + exemptions
+configuration  CONFIG_MOVED_PROPERTY  behaviors: behaviors moved in 1.0.0-rc.1: use resources.<Resource>.fields.<field>.pipelines.compute
 ```
 
 #### `restrictions` become `exemptions`

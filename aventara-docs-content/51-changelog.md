@@ -18,6 +18,7 @@ The current release, published under the `rc` dist-tag (install with `@rc`). `up
 - `update.unique`, `delete.unique`, `upsert.unique` and `find.unique` take filters beside the identifier in their `where`, as Prisma's unique `where` does: `where: { id, status: "PENDING", expiresAt: { gt: now } }`. The identifier stays required, with a value for each of its fields. The other keys take the same filters as `update.first`'s `where`, and a field the layer does not filter on is refused the same way. A row the identifier names that does not meet the filters is the unique miss, `AvNotFoundError` `A2003`, so a compare-and-set step inside `framework.transaction([...])` rolls the whole plan back when it loses. An `upsert.unique` whose row misses the filters runs its create branch, as Prisma's does.
 - A `__proto__`, `constructor` or `prototype` key beside the identifier is a field name like any other: the Resource has no such field, so the call answers `V1005` before the adapter is reached.
 - A `where` that names its identifier with an operator object (`where: { id: { equals: 1 } }`) is refused with `V1007` instead of `V1001`, and the `V1007` message of a unique operation's `where` changed.
+- An issue for a filter you sent beside the identifier of a unique `where` keeps its path. For example, `update.unique({ where: { id: 3, amount: "Infinity" }, data: { maybe: "-Infinity" } })` on the Prisma 7 adapter answered the `where.amount` issue with no path; it now has `["arguments", "where", "amount"]`, as `update.first` already gave. This holds for `find.unique`, `update.unique`, `upsert.unique` and `delete.unique`, for a compound identifier, and for filters inside `OR`, `AND` and `NOT` beside the identifier. A value a pipe added or changed there still has no path.
 
 **Floats**
 
@@ -43,6 +44,7 @@ The current release, published under the `rc` dist-tag (install with `@rc`). `up
 
 - `forceTransaction: true` under a `transactionsStyle` of `"none"` is a type error on the `forceTransaction` key, with a message saying what to change. In a spread configuration, every key of the configuration used to be marked `never`.
 - `AvFilteredUniqueWhereInput` is exported: the `where` of a unique operation, an identifier with filters beside it.
+- Releases are named in full, such as `1.0.0-rc.11` instead of `rc.11`, in the package READMEs, `ERRORS.md`, the agent and client skills, the type declarations' comments and the generated client's comments. The `CONFIG_MOVED_PROPERTY` messages say "moved in 1.0.0-rc.1", for example "entrypoint moved in 1.0.0-rc.1: use api", and the code's description reads "A configuration key moved in 1.0.0-rc.1."
 
 **Agent skills**
 

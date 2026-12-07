@@ -179,7 +179,7 @@ await createPrismaAdapter({
 
 ## Mount path: `api`
 
-`api` is where the protocol is mounted (`"/api"`, `"/v1/data"`). Routes are relative to it: `GET /api/_contract`, `POST /api/_resources/User/find/many`. It alone decides the mount point; Nest's global prefix does not move it. See [NestJS host](/docs/nestjs-host#mount-path). Before rc.1 the key was `entrypoint`; that name is now refused with `CONFIG_MOVED_PROPERTY` ("entrypoint moved in rc.1: use api"). A frontend's `entrypoint` in `framework.client.ts` is a different setting, the server's full URL, and keeps its name.
+`api` is where the protocol is mounted (`"/api"`, `"/v1/data"`). Routes are relative to it: `GET /api/_contract`, `POST /api/_resources/User/find/many`. It alone decides the mount point; Nest's global prefix does not move it. See [NestJS host](/docs/nestjs-host#mount-path). Before rc.1 the key was `entrypoint`; that name is now refused with `CONFIG_MOVED_PROPERTY` ("entrypoint moved in 1.0.0-rc.1: use api"). A frontend's `entrypoint` in `framework.client.ts` is a different setting, the server's full URL, and keeps its name.
 
 ## The agent layer and MCP
 
