@@ -322,7 +322,7 @@ The same code (`A1008`, 200) whether it created or updated. `where` must be an i
 | `A3000`, `A3001`, `A3004` | 500 | Unexpected failure, a database failure that is not a caller error, or a server pipe that returned invalid arguments. |
 | `A4000`, `A4001`, `A4002` | 401, 403, 403 | A pipeline guard or the configuration's [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine) refused. |
 
-Writes can additionally return `A2003` (404, a `$connect` to a record that does not exist), `A2008` (409, a uniqueness or reference conflict), `A2013` (409, a retryable concurrency outcome: nothing was written). Full table with causes and fixes: [Error codes](/docs/error-codes).
+Writes can additionally return `A2003` (404, a `$connect` to a record that does not exist), `A2008` (409, a uniqueness or reference conflict), `A2013` (409, a retryable concurrency outcome: the write that conflicted was not made, and no `ctx` write of the request committed outside the transaction its failure rolls back). Full table with causes and fixes: [Error codes](/docs/error-codes).
 
 ## See also
 

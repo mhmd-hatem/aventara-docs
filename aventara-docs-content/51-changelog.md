@@ -7,11 +7,51 @@ section: about
 
 # Changelog
 
-`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth and `1.0.0-rc.20` is the eighteenth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth and `1.0.0-rc.21` is the nineteenth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+
+## 1.0.0-rc.21
+
+The current release, published under the `rc` dist-tag (install with `@rc`). The ClientContract hash covers the wire grammars, so every deployment's hash changes once; a `state` that rejects with a 429 answers `429 A2015`; and `A2013` is answered only when nothing of the request was saved. Upgrading from 1.0.0-rc.20: see [Upgrading](/docs/upgrading#from-100-rc20-to-100-rc21).
+
+**Contract hash**
+
+- The ClientContract hash now also covers the wire grammars a generated client decodes by: how a `BigInt`, a `Decimal`, a `DateTime`, bytes and a non-finite `Float` are spelled on the wire. Before, a release could change one of them and keep every hash: in 1.0.0-rc.20 a client generated on 1.0.0-rc.19 kept working, then read a `Float` sent as `"Infinity"` as a string. Now a grammar change moves the hash, and an older client is answered `A2005` and told to regenerate. The ClientContract itself is unchanged, and the protocol version stays 1.
+- This changes every deployment's hash once. Upgrade the server first, then `@aventara/client` in every frontend (and `@aventara/build` in a Next.js project), then run `avclient generate` (or `aventara:prepare`) once. A 1.0.0-rc.20 generator computes the old hash, so it refuses a 1.0.0-rc.21 ClientContract with `hash-mismatch`.
+- `avclient generate` recomputes the hash with its own grammars. Against a deployment whose release spells the wire differently, it refuses with `hash-mismatch` and says to install the `@aventara/client` that matches the server's `@aventara/core`.
+
+**Errors and retries**
+
+- New error code `A2015`, too many requests, HTTP `429`. A `state` that rejects with an error whose `status` or `statusCode` is the number 429 answers `429 A2015` instead of `500 A3000`; Better Auth's API key plugin rejects this way when a key is over its rate limit or its usage limit. The rule is the same as for 401, 403 and 409: Aventara's own message, nothing from the rejection, not sent to diagnostics, on every protocol route, MCP tool call and in-process call. In process and in the generated client the call throws an `AvConflictError`, so branch on `error.code`: read again and retry on `A2013`, back off before retrying on `A2015`. No `Retry-After` header is sent.
+- `409 A2013` tells the caller that nothing was saved and the request can be sent again, and a request no longer answers it once one of its writes has committed outside the transaction its failure rolls back. Before, an operation without `forceTransaction` whose before hook wrote through `ctx`, and whose own write then failed on a busy database, answered a filter's `A2013` though the hook's write was saved; an after hook's failing `framework.transaction([...])` or `ctx` write passed `A2013` through though the operation's own write was saved. Now the failure is answered as it would be without the filter (`500 A3001` for a database failure), with the database's error and a note in the diagnostics sink. The writes counted are an unforced operation's own write and a `ctx` call, `ctx.$sql` statement (a read included) or `ctx.$transaction` run outside any transaction, a guard's or pipe's included; a bulk update or delete that matched no row does not count. Inside a transaction the failure rolls back, `A2013` is still answered: to keep a busy database retryable when your hooks write, set `forceTransaction: true` and write through `ctx`. A write made through `framework.application` or `framework.transaction` is a request of its own and is not counted.
+- `AvConflictError`'s description now says what is true of all its codes (`A2008`, `A2013`, `A2015`): the write that failed was not made, and without `forceTransaction` writes made before it may already be saved. Before, it said "nothing was written".
+- When a held row changed before a listed update's own write, the refusal message no longer blames only a concurrent write: an earlier write of the same request can also be the cause.
+- An `AvError`'s `details` with more than 1,000 values in total (every list, object and scalar counted) are dropped like details whose JSON is over 1,000 characters, and the work stops once that count is passed. Before, details that reused one list at every level could run the process out of memory before they were dropped.
+
+**Configuration and types**
+
+- More `forceTransaction: true` settings that startup refuses are type errors, on the `forceTransaction` key: at the root, on a root Resource or on a root operation when only one layer that runs it (`application`, `client`, or a stated `agent`) has `transactionsStyle: "none"`, and in `application` or `client` when an `agent` that extends that layer has `"none"`. The message names the layer. The types leave to startup what they cannot see: a `forceTransaction: false` beside the `"none"`, `exemptions` or `exposed: false`, a Resource with no write operation or `managedElsewhere: true`, and a `boolean` rather than `true`. A root force beside a root `"none"` with `exemptions` or `exposed: false`, and a `boolean` force in a `"none"` layer, now compile and are judged at startup.
+- When the flag comes from a `defineResource` file, the error is on the `resources` key of the `createFramework` call; when the whole configuration is spread into the call, it is on the argument.
+
+**Prisma 7 adapter**
+
+- The generate step refuses a model field named `AND`, `OR` or `NOT` and names each one: Prisma's query engine reads that key in the model's `where` as the field, so the filter's `AND`, `OR` or `NOT` was refused and a filter on the field stopped the query. Rename the field; for a scalar field, keep its column with `@map`, for example `andValue Float @map("AND")`. Fields named `some`, `every` or `none` still work.
+- The discovery artifact re-exports `AvComputedFields` and `AvConfigFacts` with `export type`, so Babel, which `npx auth generate` loads your configuration with, no longer warns about `AvComputedFields` on every run.
+- Through `framework.client`, an issue at a `Bytes` value sent as base64, or at a `BigInt` sent as `"-0"`, keeps its path.
+
+**CLI and build**
+
+- A new NestJS project from `aventara new` passes `npm audit` and `pnpm audit` with no advisories. Where a package pins an exact version of a dependency with a known advisory and no newer release fixes it yet, the scaffold sets an override to a fixed release of the same major, only under that package: `effect` under `@prisma/config` to `^3.22.1` (also set by `aventara init` when it sets up Prisma), `minimatch` under `@nestjs/cli` to `^11.0.10`, and under `@nestjs/mau` `undici` to `^6.29.1` and `inquirer` to `^8.2.7`. npm keeps them in `package.json`'s `overrides`, pnpm in `pnpm-workspace.yaml`'s. In a workspace member the CLI leaves the root's file alone and prints the overrides the root lacks. A value that already pins a fixed release is left alone; an older one, or one the CLI cannot read as fixed, is a conflict like any other. Remove an override once the package that pins the old version releases a fix.
+- On Linux and macOS, `aventara new` and `aventara init` hide Prisma's update banner even when `prisma_hide_update_message` is set in lowercase.
+- When your `tsconfig.json` extends a file that cannot be found, `aventara-build` says so in one sentence that names the `extends`, instead of a bare "File '…' not found."
+- The CLI README says that with `--skip-install`, step 1 is `<pm> install`, and describes the `.env` CORS step.
+
+**Agent skills**
+
+- The skills and the error catalog carry `A2015`, the new `A2005` and `A2013` text and `AvConflictError`'s description, and the client skill points to the aventara skill's "Scope and responsibilities" section.
 
 ## 1.0.0-rc.20
 
-The current release, published under the `rc` dist-tag (install with `@rc`). `update.unique`, `delete.unique`, `upsert.unique` and `find.unique` take filters beside the identifier, and a `Float` can be `Infinity`, `-Infinity` or `NaN`. Upgrading from rc.19: see [Upgrading](/docs/upgrading#from-100-rc19-to-100-rc20).
+`update.unique`, `delete.unique`, `upsert.unique` and `find.unique` take filters beside the identifier, and a `Float` can be `Infinity`, `-Infinity` or `NaN`. Upgrading from rc.19: see [Upgrading](/docs/upgrading#from-100-rc19-to-100-rc20).
 
 **Operations**
 
