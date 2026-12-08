@@ -25,7 +25,7 @@ The generated client resolves for `A1xxx` and throws for every other code. All t
 | `AvNotFoundError` | `A2003` |
 | `AvValidationError` | `A2004`, `A2007`, `A2009`, including a [field validator](/docs/field-validators) the client checks before sending |
 | `AvContractMismatchError` | `A2005` |
-| `AvConflictError` | `A2008`, `A2013` |
+| `AvConflictError` | `A2008`, `A2013`, `A2015` |
 | `AvInternalError` | `A3000`, `A3001`, `A3002`, `A3003`, `A3004` |
 | `AvAuthError` | `A4000`, `A4001`, `A4002` |
 | `AvTransportError` (`status: number \| null`) | No framework envelope arrived: no response, a proxy's HTML page, a body of another shape. |
@@ -147,8 +147,8 @@ Every code below has its own entry on this page, at `#` and the code in lower ca
 
 **Contract mismatch.** HTTP 409, thrown as `AvContractMismatchError`.
 
-- Cause: The caller's Aventara-Contract-Hash is not the server's current one: the schema, the configuration, the limits or the exposure changed, or the client targets another deployment.
-- Fix: Regenerate the client against the running server: `npm run avclient:generate`.
+- Cause: The caller's Aventara-Contract-Hash is not the server's current one: the schema, the configuration, the limits or the exposure changed, the server's Aventara release changed how a value is spelled on the wire (the hash covers those grammars, as in 1.0.0-rc.21), or the client targets another deployment.
+- Fix: Regenerate the client against the running server: `npm run avclient:generate`. When the server's Aventara release changed, first upgrade `@aventara/client` (in Next.js, `@aventara/build`) to the server's release: an older generator computes the old hash and refuses the new ClientContract.
 
 #### `A2006`
 
@@ -203,8 +203,15 @@ Every code below has its own entry on this page, at `#` and the code in lower ca
 
 **Concurrent modification.** HTTP 409, thrown as `AvConflictError`.
 
-- Cause: A competing writer reached the state first; nothing was written. It is also what a request answers when the host's or access provider's state rejects with an object whose status or statusCode is the number 409 (an authentication library's "try again", such as a credential that was just replaced): read by the same rule as A4000's 401, answered with this message only, not sent to diagnostics.
+- Cause: A competing writer reached the state first; the write that conflicted was not made. A request never answers it once one of its writes through ctx has committed outside the transaction its failure rolls back (the write of an operation without forceTransaction, or a ctx call, ctx.$sql statement or ctx.$transaction run outside any transaction; every such ctx.$sql statement counts, even a read, so read through ctx.<Resource>.find): a filter's A2013 then handles nothing, and the failure answers as it would without it, A3001 for a database failure. A write a stage makes through framework.application or framework.transaction is a request of its own and is not counted, with or without forceTransaction: A2013 can still be answered after it. It is also what a request answers when the host's or access provider's state rejects with an object whose status or statusCode is the number 409 (an authentication library's "try again", such as a credential that was just replaced): read by the same rule as A4000's 401, answered with this message only, not sent to diagnostics.
 - Fix: Retry. No retry is automatic.
+
+#### `A2015`
+
+**Too many requests.** HTTP 429, thrown as `AvConflictError`.
+
+- Cause: The host's or access provider's state rejected with an object whose status or statusCode is the number 429 (an authentication library's rate limit, such as Better Auth's RATE_LIMITED or USAGE_EXCEEDED on an API key): read by the same rule as A4000's 401, answered with this message only, nothing of the library's error, and not sent to diagnostics. A 429 that a service called inside state lets escape (the server's own upstream limit) is answered the same way and not reported, so catch such errors inside state. A guard or stage may also throw new AvError("A2015", ...). Thrown as AvConflictError, the class of A2008 and A2013.
+- Fix: Back off before retrying, never retry at once; no retry is automatic. Branch on the code, not on AvConflictError: A2013 is read again and retry, A2015 is wait first. To allow more calls, raise the rate limit in the authentication library's configuration.
 
 ### Server errors (A3xxx)
 
@@ -251,7 +258,7 @@ Produced by [pipeline](/docs/config-reference#pipelines) guards; the framework i
 
 **Unauthenticated.** HTTP 401, thrown as `AvAuthError`.
 
-- Cause: A guard threw new AvError("A4000", ...), or the host's or access provider's state rejected with an object whose status or statusCode is the number 401 (an authentication library's refusal, such as Better Auth's statusCode 401): authentication is required or failed. Such a refusal answers {"data":null,"code":"A4000","cause":{"message":"Unauthenticated."}}, nothing of the library's error, and is not sent to diagnostics. A string status ("401"), another number (409 answers A2013), or a status and statusCode that are two different numbers is no refusal and answers 500 A3000; a number beside a string is read by the number. The rule holds on every protocol route (operations, cached reads, /_transactions, /_all, /_access/can), on MCP tool calls and in Next.js; in process (avClient in a Server Component or Server Action, serverClient.$access.can given headers) the call rejects with an AvAuthError. The same rule reads a throw of the access provider's me verb, in serverClient.$access.me() and the MCP me tool, whatever raised it: an upstream service's own 401 escaping from me is read as a refusal too, so catch such errors inside me. The framework never authenticates by itself.
+- Cause: A guard threw new AvError("A4000", ...), or the host's or access provider's state rejected with an object whose status or statusCode is the number 401 (an authentication library's refusal, such as Better Auth's statusCode 401): authentication is required or failed. Such a refusal answers {"data":null,"code":"A4000","cause":{"message":"Unauthenticated."}}, nothing of the library's error, and is not sent to diagnostics. A string status ("401"), another number (409 answers A2013, 429 answers A2015), or a status and statusCode that are two different numbers is no refusal and answers 500 A3000; a number beside a string is read by the number. The rule holds on every protocol route (operations, cached reads, /_transactions, /_all, /_access/can), on MCP tool calls and in Next.js; in process (avClient in a Server Component or Server Action, serverClient.$access.can given headers) the call rejects with an AvAuthError. The same rule reads a throw of the access provider's me verb, in serverClient.$access.me() and the MCP me tool, whatever raised it: an upstream service's own 401 escaping from me is read as a refusal too, so catch such errors inside me. The framework never authenticates by itself.
 - Fix: Send the credentials your guards expect, such as the Authorization header.
 
 #### `A4001`
