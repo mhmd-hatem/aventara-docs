@@ -318,7 +318,7 @@ Every outcome that is not a success throws. Branch on the class or on `error.cod
 |---|---|---|
 | `AvValidationError` | `A2004`, `A2007`, `A2009` | The arguments break a rule, a transaction `$ref` is wrong, or a limit is crossed. |
 | `AvNotFoundError` | `A2003` | A `unique` operation matched no row. |
-| `AvConflictError` | `A2008`, `A2013`, `A2015` | The write that failed was not made. Without `forceTransaction`, writes made before it may already be saved: the operation's own write, when an after hook's call fails. Branch on `error.code`, never retry by the class alone: a duplicate or a missing parent (`A2008`: change the data), another writer changed the row first (`A2013`: read again and retry), or too many requests (`A2015`, HTTP 429, the authentication library's rate limit: back off before retrying, never at once). |
+| `AvConflictError` | `A2008`, `A2013`, `A2015` | The operation was not applied. For a write: without `forceTransaction`, writes made before it may already be saved, such as the operation's own write when an after hook's call fails. Branch on `error.code`, never retry by the class alone: a duplicate or a missing parent (`A2008`: change the data), another writer changed the row first (`A2013`: read again and retry), or too many requests (`A2015`, HTTP 429, the authentication library's rate limit: back off before retrying, never at once). |
 | `AvAuthError` | `A4000`, `A4001`, `A4002` | Sign in first (`A4000`), or not allowed (`A4001`, `A4002`). |
 | `AvContractMismatchError` | `A2005` | The client is stale: regenerate it (`reference/client-setup.md`). |
 | `AvProtocolError` | `A2000`, `A2001`, `A2002`, `A2006`, `A2010`, `A2011`, `A2012` | A request the server cannot read or route. |
