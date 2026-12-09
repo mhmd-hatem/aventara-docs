@@ -235,7 +235,7 @@ interface AvValidationIssue {
 | `AvNotFoundError` | `A2003` |
 | `AvValidationError` | `A2004` `A2007` `A2009` |
 | `AvContractMismatchError` | `A2005` |
-| `AvConflictError` | `A2008` `A2013` (`A2013` may succeed if sent again; no retry is automatic) |
+| `AvConflictError` | `A2008` `A2013` `A2015` (`A2013` may succeed if sent again; back off before retrying `A2015`; no retry is automatic) |
 | `AvInternalError` | `A3000` `A3001` `A3002` `A3003` `A3004` |
 | `AvAuthError` | `A4000` `A4001` `A4002` |
 

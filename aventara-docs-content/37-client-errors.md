@@ -32,7 +32,7 @@ All are exported from `AvClient.ts`. Every class except `AvTransportError` exten
 |---|---|---|
 | `AvValidationError` | `A2004`, `A2007`, `A2009` | The request breaks a contract rule: unknown field, wrong type, field not selectable, bad `$ref`, limit exceeded, or a [field validator](/docs/field-validators), which the client checks before it sends. `cause.issues` lists the problems. |
 | `AvNotFoundError` | `A2003` | A `unique` operation matched nothing, or a `$connect` names a record that does not exist. |
-| `AvConflictError` | `A2008`, `A2013` | A uniqueness or reference constraint (`A2008`) or a concurrent modification (`A2013`). The second may succeed if retried. |
+| `AvConflictError` | `A2008`, `A2013`, `A2015` | A uniqueness or reference constraint (`A2008`), a concurrent modification (`A2013`) or too many requests (`A2015`). `A2013` may succeed if retried; `A2015` may succeed after a wait. |
 | `AvAuthError` | `A4000`, `A4001`, `A4002` | A pipeline guard or the configuration's [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine) refused: unauthenticated, forbidden, policy denied. |
 | `AvContractMismatchError` | `A2005` | The generated client is stale. Regenerate. |
 | `AvProtocolError` | `A2000`, `A2001`, `A2002`, `A2006`, `A2010`, `A2011`, `A2012` | The request could not be understood or routed. Rare with a generated client. |
@@ -181,7 +181,7 @@ This also happens when the client calls an operation the server no longer advert
 
 ## No automatic retries
 
-The client never retries. `AvConflictError` with `A2013` is the one case where retrying the same call can succeed; do it yourself, with a limit.
+The client never retries. `AvConflictError` with `A2013` is the one case where retrying the same call at once can succeed; do it yourself, with a limit. With `A2015` (too many requests), back off before retrying. Branch on `error.code`, never on the class alone.
 
 ## See also
 

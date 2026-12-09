@@ -22,6 +22,7 @@ The hash covers the whole client contract, which is more than the schema:
 | Adding or removing a compute phase (`COMPUTED_ON_CREATE`, ...) on a field the client sees | |
 | Transaction support (`interactive` or `none`) | Restarting the server with the same schema and configuration |
 | A typed [JSON field](/docs/json-fields): declaring a shape, or changing one (it is part of the contract as JSON Schema) | |
+| An Aventara release that changes how a value is spelled on the wire (a `BigInt`, a `Decimal`, a `DateTime`, bytes, a non-finite `Float`): the hash covers those grammars too, so such a release moves every deployment's hash once, as `1.0.0-rc.21` did | |
 
 The same schema and configuration always produce the same hash.
 

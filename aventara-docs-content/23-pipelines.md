@@ -390,6 +390,7 @@ resources: {
 - As a step of a plan, a forced operation is just a step: the plan's transaction already wraps it.
 - It needs transactions. Under an effective `transactionsStyle: "none"` it is a startup error (`CONFIG_INVALID_VALUE`), and a type error where the types know the style is `"none"`. Under `"server"` it runs: that style keeps the transactions the server opens and takes plans away from callers ([Configuration](/docs/configuration#transactions)).
 - Operations without it stay unwrapped. Force only the operations whose hooks write.
+- It keeps a busy database retryable when hooks write. A filter's `409 A2013` tells the caller that nothing was saved, so it is not sent once a write of the request has committed outside the transaction its failure rolls back: an unforced operation's own write, or a `ctx` call, `ctx.$sql` statement (a read included) or `ctx.$transaction` run outside any transaction, a guard's or pipe's included. The failure is then answered as without the filter (`500 A3001` for a database failure), with a note in the diagnostics sink. Inside a forced operation the hooks' `ctx` writes roll back with it, and `A2013` is still answered. A write made through `framework.application` or `framework.transaction` is a request of its own and is not counted.
 
 ### One origin per plan
 

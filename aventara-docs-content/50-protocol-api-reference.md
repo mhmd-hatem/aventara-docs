@@ -174,6 +174,7 @@ AvProtocol.httpStatus.A2013;   // 409
 | 413 | `A2010` |
 | 415 | `A2011` |
 | 422 | `A2004` `A2007` `A2009` |
+| 429 | `A2015` |
 | 500 | `A3000` `A3001` `A3002` `A3003` `A3004` |
 
 Total over all 33 codes. Meanings: [Error codes](/docs/error-codes).
