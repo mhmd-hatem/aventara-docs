@@ -11,6 +11,8 @@ Aventara `1.0.0-rc.22` is the twentieth published release candidate (`1.0.0-rc.5
 
 ## From 1.0.0-rc.21 to 1.0.0-rc.22
 
+> **Apps that use Better Auth's `twoFactor()` through [Aventara Access](https://www.npmjs.com/package/@aventara/access): stay on 1.0.0-rc.21 until Access 1.0.0-rc.10.** Access 1.0.0-rc.9 still declares a `signIn` answer that a two-factor sign-in does not fit, so with 1.0.0-rc.22 every two-factor sign-in through `$access.signIn` is refused: `AvTransportError` in the generated client, `AvInternalError` (`A3000`) on the server. Without `twoFactor()`, Access 1.0.0-rc.9 works with 1.0.0-rc.22, except that until Access 1.0.0-rc.10 `signOut`, `resetPassword` and the kiosk's `lock` resolve their result objects (`{ success }`, `{ status }`), not nothing.
+
 A `ctx` call made after its request was answered is now refused, `$access` offers the verbs your access provider declares, and `aventara-build` refuses an `@aventara/core` of another version. The ClientContract hash changes only for an application whose access provider declares a verb without a `result`. Each row of the table below says what to do; a row that says "Nothing" needs no change.
 
 ### 1. Install the new versions, in one go
@@ -41,8 +43,6 @@ pnpm add --save-dev --save-exact @aventara/client@1.0.0-rc.22
 ```
 
 Next, run the generate step once: on the server `npm run aventara:prepare` (pnpm users ran it above), and in each frontend `npm run avclient:generate` (`pnpm run avclient:generate`).
-
-With [Aventara Access](https://www.npmjs.com/package/@aventara/access), upgrade the framework and Access together. Until Access is upgraded its verbs keep working, except sign-in under its `twoFactor()` plugin: the old Access declares a `signIn` answer that a two-factor sign-in does not fit, so every two-factor sign-in is refused, `A3000` on the server and `AvTransportError` in the browser. An application with `twoFactor()` upgrades the framework and Access in one deploy.
 
 Last, refresh both agent skills: run `npx @aventara/cli@1.0.0-rc.22 skill` (`pnpm dlx @aventara/cli@1.0.0-rc.22 skill`) on the server, and `npx avclient skill` (`pnpm exec avclient skill`) in each frontend.
 
