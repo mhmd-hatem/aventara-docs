@@ -1,13 +1,65 @@
 ---
 title: Upgrading
-description: Move from 1.0.0-rc.20 to 1.0.0-rc.21 (a contract hash that covers the wire grammars, A2015 for a rate-limited state, A2013 only when nothing was saved, more forceTransaction type errors, AND/OR/NOT field names refused, scaffold audit overrides), from 1.0.0-rc.19 to 1.0.0-rc.20 (a unique where that takes filters, a Float that may be Infinity or NaN, adapter errors in filters, details in diagnostics), from 1.0.0-rc.18 to 1.0.0-rc.19 (a retired error code, the lost race answers its miss, state's readOnly, forceTransaction on a layer and a Resource, AvError details, uniqueItems), from 1.0.0-rc.17 to 1.0.0-rc.18 (AventaraModule in a Nest application context, VIRTUAL fields under a policy, the CLI's quieter output), from 1.0.0-rc.16 to 1.0.0-rc.17 (the Next.js floor 16.4.5, key-exact avApp and avClient, the after hook's { result }, the policy's row check ahead of hooks, VIRTUAL Json shapes), from 1.0.0-rc.15 to 1.0.0-rc.16 (the stage ctx's $args, $write, $written and $plan, removed operations absent from in-process objects, V1022 and A2013 answers), from 1.0.0-rc.14 to 1.0.0-rc.15 (typed compute returns, stage types from the configuration's definitions, regenerate once), from 1.0.0-rc.13 to 1.0.0-rc.14 (typed avDehydrate and avHydrate), from 1.0.0-rc.12 to 1.0.0-rc.13 (the transaction write limit, validators before compute, 401 and 403 from state), from 1.0.0-rc.11 to 1.0.0-rc.12 (lookup keys need filter, the scaffold's String ids), from 1.0.0-rc.8 to 1.0.0-rc.11 (Node and Prisma floors, stricter policy checks, grouped client calls, regenerate clients), from 1.0.0-rc.4 to 1.0.0-rc.8 (rebuild after a discovery change, policy additions, request type names), from 1.0.0-rc.3 to 1.0.0-rc.4 (build-time Contracts, the policy seam), from 1.0.0-rc.2 to 1.0.0-rc.3, from 1.0.0-rc.1 to 1.0.0-rc.2, from 1.0.0-rc.0 to 1.0.0-rc.1 (the new configuration shape, Av names, the $ ctx members) and from earlier pilots step by step, and the general flow for upgrading Aventara packages.
+description: Move from 1.0.0-rc.21 to 1.0.0-rc.22 (late ctx calls refused, a stage transaction's database error in its filters, aventara-build refuses a core of another version, the open $access verb table), from 1.0.0-rc.20 to 1.0.0-rc.21 (a contract hash that covers the wire grammars, A2015 for a rate-limited state, A2013 only when nothing was saved, more forceTransaction type errors, AND/OR/NOT field names refused, scaffold audit overrides), from 1.0.0-rc.19 to 1.0.0-rc.20 (a unique where that takes filters, a Float that may be Infinity or NaN, adapter errors in filters, details in diagnostics), from 1.0.0-rc.18 to 1.0.0-rc.19 (a retired error code, the lost race answers its miss, state's readOnly, forceTransaction on a layer and a Resource, AvError details, uniqueItems), from 1.0.0-rc.17 to 1.0.0-rc.18 (AventaraModule in a Nest application context, VIRTUAL fields under a policy, the CLI's quieter output), from 1.0.0-rc.16 to 1.0.0-rc.17 (the Next.js floor 16.4.5, key-exact avApp and avClient, the after hook's { result }, the policy's row check ahead of hooks, VIRTUAL Json shapes), from 1.0.0-rc.15 to 1.0.0-rc.16 (the stage ctx's $args, $write, $written and $plan, removed operations absent from in-process objects, V1022 and A2013 answers), from 1.0.0-rc.14 to 1.0.0-rc.15 (typed compute returns, stage types from the configuration's definitions, regenerate once), from 1.0.0-rc.13 to 1.0.0-rc.14 (typed avDehydrate and avHydrate), from 1.0.0-rc.12 to 1.0.0-rc.13 (the transaction write limit, validators before compute, 401 and 403 from state), from 1.0.0-rc.11 to 1.0.0-rc.12 (lookup keys need filter, the scaffold's String ids), from 1.0.0-rc.8 to 1.0.0-rc.11 (Node and Prisma floors, stricter policy checks, grouped client calls, regenerate clients), from 1.0.0-rc.4 to 1.0.0-rc.8 (rebuild after a discovery change, policy additions, request type names), from 1.0.0-rc.3 to 1.0.0-rc.4 (build-time Contracts, the policy seam), from 1.0.0-rc.2 to 1.0.0-rc.3, from 1.0.0-rc.1 to 1.0.0-rc.2, from 1.0.0-rc.0 to 1.0.0-rc.1 (the new configuration shape, Av names, the $ ctx members) and from earlier pilots step by step, and the general flow for upgrading Aventara packages.
 order: 34
 section: guides
 ---
 
 # Upgrading
 
-Aventara `1.0.0-rc.21` is the nineteenth published release candidate (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were tagged but never published, and rc.9 and rc.10 sit between rc.8 and rc.11), and the next release follows it; releases before `1.0.0-rc.0` are pilots. This page covers the move to `1.0.0-rc.21` from `1.0.0-rc.20`, the move to `1.0.0-rc.20` from `1.0.0-rc.19`, the move to `1.0.0-rc.19` from `1.0.0-rc.18`, the move to `1.0.0-rc.18` from `1.0.0-rc.17`, the move to `1.0.0-rc.17` from `1.0.0-rc.16`, the move to `1.0.0-rc.16` from `1.0.0-rc.15`, the move to `1.0.0-rc.15` from `1.0.0-rc.14`, the move to `1.0.0-rc.14` from `1.0.0-rc.13`, the move to `1.0.0-rc.13` from `1.0.0-rc.12`, the move to `1.0.0-rc.12` from `1.0.0-rc.11`, the move to `1.0.0-rc.11` from `1.0.0-rc.8`, the move to `1.0.0-rc.8` from `1.0.0-rc.4`, the move to `1.0.0-rc.4` from `1.0.0-rc.3`, the move to `1.0.0-rc.3` from `1.0.0-rc.2`, to `1.0.0-rc.2` from `1.0.0-rc.1`, to `1.0.0-rc.1` from `1.0.0-rc.0`, then to `1.0.0-rc.0` from `0.1.0-pilot.4`, to `0.1.0-pilot.4` from `0.1.0-pilot.3`, to `0.1.0-pilot.3` from `0.1.0-pilot.1` (or `0.1.0-pilot.2`), and from `0.1.0-pilot.0`, followed by the general flow that applies to every release.
+Aventara `1.0.0-rc.22` is the twentieth published release candidate (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were tagged but never published, and rc.9 and rc.10 sit between rc.8 and rc.11), and the next release follows it; releases before `1.0.0-rc.0` are pilots. This page covers the move to `1.0.0-rc.22` from `1.0.0-rc.21`, the move to `1.0.0-rc.21` from `1.0.0-rc.20`, the move to `1.0.0-rc.20` from `1.0.0-rc.19`, the move to `1.0.0-rc.19` from `1.0.0-rc.18`, the move to `1.0.0-rc.18` from `1.0.0-rc.17`, the move to `1.0.0-rc.17` from `1.0.0-rc.16`, the move to `1.0.0-rc.16` from `1.0.0-rc.15`, the move to `1.0.0-rc.15` from `1.0.0-rc.14`, the move to `1.0.0-rc.14` from `1.0.0-rc.13`, the move to `1.0.0-rc.13` from `1.0.0-rc.12`, the move to `1.0.0-rc.12` from `1.0.0-rc.11`, the move to `1.0.0-rc.11` from `1.0.0-rc.8`, the move to `1.0.0-rc.8` from `1.0.0-rc.4`, the move to `1.0.0-rc.4` from `1.0.0-rc.3`, the move to `1.0.0-rc.3` from `1.0.0-rc.2`, to `1.0.0-rc.2` from `1.0.0-rc.1`, to `1.0.0-rc.1` from `1.0.0-rc.0`, then to `1.0.0-rc.0` from `0.1.0-pilot.4`, to `0.1.0-pilot.4` from `0.1.0-pilot.3`, to `0.1.0-pilot.3` from `0.1.0-pilot.1` (or `0.1.0-pilot.2`), and from `0.1.0-pilot.0`, followed by the general flow that applies to every release.
+
+## From 1.0.0-rc.21 to 1.0.0-rc.22
+
+> **Apps that use [Aventara Access](https://www.npmjs.com/package/@aventara/access): upgrade the framework to 1.0.0-rc.22 and Access to 1.0.0-rc.9 together, in one deploy.** Access 1.0.0-rc.9 requires framework 1.0.0-rc.22, and an older Access (1.0.0-rc.8 or earlier) with 1.0.0-rc.22 refuses a two-factor sign-in through `$access.signIn`.
+
+A `ctx` call made after its request was answered is now refused, `$access` offers the verbs your access provider declares, and `aventara-build` refuses an `@aventara/core` of another version. The ClientContract hash changes only for an application whose access provider declares a verb without a `result`. Each row of the table below says what to do; a row that says "Nothing" needs no change.
+
+### 1. Install the new versions, in one go
+
+Upgrade every `@aventara/*` package the project has to the same version at once: `aventara-build` now refuses to run with an `@aventara/core` of another version.
+
+```bash
+npm install --save-exact @aventara/core@1.0.0-rc.22 @aventara/nest@1.0.0-rc.22 @aventara/prisma7-adapter@1.0.0-rc.22 @aventara/build@1.0.0-rc.22
+# add @aventara/mcp@1.0.0-rc.22 and @aventara/testing@1.0.0-rc.22 to the command if you use them
+```
+
+With pnpm, `@aventara/build` needs a second command with the dev flag, so it stays in `devDependencies`. The project's `postinstall` runs `aventara:prepare`, and after the first command it would run the build across two versions. Add `--ignore-scripts` to both commands, then run the install scripts they skipped and the generate step once:
+
+```bash
+# pnpm (in a workspace, add --filter <your server package> after pnpm)
+pnpm add --ignore-scripts --save-exact @aventara/core@1.0.0-rc.22 @aventara/nest@1.0.0-rc.22 @aventara/prisma7-adapter@1.0.0-rc.22
+pnpm add --ignore-scripts --save-dev --save-exact @aventara/build@1.0.0-rc.22
+pnpm rebuild --pending
+pnpm run aventara:prepare
+```
+
+`--ignore-scripts` also skips your dependencies' install scripts (a database driver's native build, Prisma's), and `pnpm rebuild --pending` runs only the ones those two commands skipped. In a Next.js app, `@aventara/next` takes the place of `@aventara/nest`. Then, in each frontend, move `@aventara/client` to the same version:
+
+```bash
+npm install --save-dev --save-exact @aventara/client@1.0.0-rc.22
+# pnpm (in a workspace, add --filter <your frontend package> after pnpm)
+pnpm add --save-dev --save-exact @aventara/client@1.0.0-rc.22
+```
+
+Next, run the generate step once: on the server `npm run aventara:prepare` (pnpm users ran it above), and in each frontend `npm run avclient:generate` (`pnpm run avclient:generate`).
+
+Last, refresh both agent skills: run `npx @aventara/cli@1.0.0-rc.22 skill` (`pnpm dlx @aventara/cli@1.0.0-rc.22 skill`) on the server, and `npx avclient skill` (`pnpm exec avclient skill`) in each frontend.
+
+### 2. What changed
+
+| Change | What to do |
+| --- | --- |
+| A stage's `ctx` belongs to its request. A `ctx` call (`ctx.<Resource>.<family>.<variant>()`, `ctx.$sql` or `ctx.$transaction`) made after its request was answered is refused: it runs nothing, code that awaits it gets `AvInternalError` (`A3000`), and the diagnostics sink says why. A bare call nobody awaits raises no unhandled rejection. The `tx` a `ctx.$transaction` hands its work is refused the same way once that work has settled. A call already under way when the answer is fixed runs on, and counts as a write that may still be saved, so the request answers `A3001`, not `A2013`. Before, a late call ran on its own: outside the operation's transaction, and possibly after the request had answered `A2013`. | A fire-and-forget audit through `ctx` (`void audit(ctx)` in an `after` hook, where `audit` awaits something before its `ctx` write, or a write in a `setTimeout`) no longer writes. Await it in the `after` hook, so it commits with the request (inside the operation's transaction under `forceTransaction`), or make it through `framework.application`, a request of its own that the answer does not wait for. Catch the `A3000` in an async function of yours that awaits a late call ([The pipeline context](/docs/pipeline-context#a-ctx-call-belongs-to-its-request)). |
+| When a stage's own `ctx.$transaction` fails and rolls back, the stage's filters get the database's own error instead of the generic `A3001` one, when the rollback left nothing of the request saved: in a guard, or in a stage of an operation without `forceTransaction`. A filter that answers a busy database with `A2013` now answers it for a stage's own transaction too. They still get `A3001` when a write of the request has committed, or a `ctx` write is still under way. | Nothing, unless a filter relied on seeing `A3001` there. Do not use a trial transaction in a guard to learn a figure before the real call: check it in an `after` hook under `forceTransaction` ([Which stage do I use?](/docs/which-stage#not-this-a-trial-transaction-in-a-guard)). |
+| `aventara-build` refuses to run with an `@aventara/core` of another version, in one sentence naming both: `@aventara/build 1.0.0-rc.21 runs with @aventara/core 1.0.0-rc.22: install both at one version.` It reads the `@aventara/core` in the project's own `node_modules` (the nearest one up from the project) and refuses a project with none there: it never loads one from `NODE_PATH` or Node's global folders, so a Yarn Plug'n'Play or Deno project is refused. A tsconfig `paths` entry for `@aventara/core` inside the project is followed; one outside it is refused. Before, a cross-version build ran, and in a Next.js app generating the browser client failed with `hash-mismatch`. | Install every `@aventara/*` package at one version, as in step 1. |
+| `$access` offers the verbs your access provider declares in `access.client.verbs` (`{ method, path, args?, result?, call }`), under any name; the framework itself names only `can` and `me`. The generated client, `framework.serverClient` and Next's `avClient` offer exactly the declared verbs, typed from the declaration. A verb without `result` resolves nothing. `AvAccessVerbs`'s third type parameter now maps each verb to `{ args?, result? }`. | State a provider of your own with `satisfies AvAccessProvider`, not as a type annotation: an annotation widens `verbs`, and `$access` then offers `can` alone. Update code that names `AvAccessVerbs`'s type parameters. |
+| Declarations are checked when the Framework is built, and by the client generator: a verb name is ASCII lower camel case (a malformed one is now `CONFIG_INVALID_VALUE`, not `CONFIG_UNKNOWN_PROPERTY`, and a misspelled one is a verb of its own), `me` is a `GET` verb with a `result` and no `args`, no `GET` verb takes `args`, no two verbs share a route, none sits under the protocol's `_` routes, and a schema nests at most 16 levels. | Fix the declaration the `CONFIG_*` diagnostic names. |
+| Arguments are closed: an undeclared, missing or mistyped argument is refused before anything is sent (`AvValidationError` `A2004`). An answer is projected onto its `result` schema on every client: undeclared members are dropped, and a mistyped or missing required member, a `null` the schema does not admit, a value that is not JSON data or an answer over 1 MiB is refused, as `AvInternalError` `A3000` on the server (it was a `TypeError`) and `AvTransportError` in the generated client. The server reports each such answer to `diagnostics` as `access-result-mismatch`. Declared `GET` verbs are fetched with `cache: "no-store"`. | Make a provider's answers match its `result` schemas. Catch `A3000` where you caught a `TypeError` from `serverClient.$access`. |
+| The ClientContract hash changes for an application whose access provider declares a verb without a `result`. | Regenerate each frontend, and run `aventara-build` again for prebuilt Contracts (step 1). |
+| A resource Json Shape may nest at most 256 levels; a deeper one is refused at its field's `definition` with `CONFIG_INVALID_VALUE`. | Nothing, unless a shape is that deep. |
+| Building an `AvZ` shape whose parts reuse one sub-shape no longer takes time that doubles with each level. | Nothing. |
+| The agent skill's stages reference opens with a guide to picking a stage, says where `forceTransaction` can be set and how an explicit `false` narrows a wider `true`, and that `framework.application` is bound by the application layer's limits. It also says that an `AvError`'s `details` must be plain JSON: a single `bigint` anywhere in them drops the whole value. | Refresh the skills (step 1). Send amounts in `details` as strings. |
 
 ## From 1.0.0-rc.20 to 1.0.0-rc.21
 
@@ -26,9 +78,13 @@ With pnpm, name `@aventara/build` in a second command with the dev flag, so it s
 
 ```bash
 # pnpm (in a workspace, add --filter <your server package> after pnpm)
-pnpm add --save-exact @aventara/core@1.0.0-rc.21 @aventara/nest@1.0.0-rc.21 @aventara/prisma7-adapter@1.0.0-rc.21
-pnpm add --save-dev --save-exact @aventara/build@1.0.0-rc.21
+pnpm add --ignore-scripts --save-exact @aventara/core@1.0.0-rc.21 @aventara/nest@1.0.0-rc.21 @aventara/prisma7-adapter@1.0.0-rc.21
+pnpm add --ignore-scripts --save-dev --save-exact @aventara/build@1.0.0-rc.21
+pnpm rebuild --pending
+pnpm run aventara:prepare
 ```
+
+The project's `postinstall` runs `aventara:prepare`, so without `--ignore-scripts` the first command would run the build with `@aventara/core` already moved and `@aventara/build` not yet. `--ignore-scripts` also skips your dependencies' install scripts (a database driver's native build, Prisma's), and `pnpm rebuild --pending` runs only the ones those two commands skipped.
 
 In a Next.js app, move `@aventara/next` and `@aventara/build` with `@aventara/core` and the rest. Then, in each frontend, move `@aventara/client`, a dev dependency, to the same version:
 

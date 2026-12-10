@@ -138,6 +138,29 @@ A ctx call behaves like this:
 - It carries the request id and the `ctx.$state` of the stage that made it, and takes no per-call options.
 - It is not checked by the configuration's [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine), whatever the request that runs the stage was. A stage's ctx call is server code.
 
+### A ctx call belongs to its request
+
+A stage's `ctx` lives as long as its request. A `ctx` call (`ctx.<Resource>.<family>.<variant>()`, `ctx.$sql` or `ctx.$transaction`) made after the request's answer is fixed is refused: it runs nothing, code that awaits it gets `AvInternalError` (`A3000`), and the [diagnostics sink](/docs/request-ids-and-diagnostics) gets the reason, an operation diagnostic naming the call, or for `ctx.$sql` and `ctx.$transaction` a transaction one. The answer is fixed when the call or the transaction plan returns it: after its filters, and under `forceTransaction` after the rollback.
+
+- The framework's own refused promise is marked handled, so a bare call nobody awaits (`void ctx.AuditLog.create.one(…)`) leaves only the diagnostic and raises no unhandled rejection. An async function of yours that awaits the call rejects with the `A3000`, and that rejection is yours to catch.
+- The `tx` a `ctx.$transaction` hands its work is refused the same way once that work has settled.
+- A call already under way when the answer is fixed is not refused. It runs on (a `ctx.$transaction` runs its work to its end and commits), and it counts as a write that may still be saved, so the request answers `A3001`, not `A2013`.
+- `framework.application` and `framework.transaction` are requests of their own and are never refused this way.
+
+So a fire-and-forget audit through `ctx` that awaits anything before its write (`void audit(ctx)` in an `after` hook, a write in a `setTimeout`) writes nothing. Await it in the `after` hook, where it commits with the request (inside the operation's transaction under `forceTransaction`), or make it through `framework.application`, a request of its own that the answer does not wait for:
+
+```ts
+import type { AvAfterHook } from "@aventara/core";
+import { discovery } from "./generated/aventara/discovery.artifact.js";
+
+type Model = typeof discovery.model;
+
+const audited: AvAfterHook<Model> = async (_post, ctx) => {
+  // awaited: it runs before the answer is fixed, and commits with the request
+  await ctx.AuditLog.create.one({ data: { action: "post.update" } });
+};
+```
+
 ### Typing ctx calls
 
 The executor is typed from your adapter's model. A stage annotated with a type and no model (`AvGuard`, `AvAfterHook`) names no Resource: `ctx.User` is not typed there. Give the stage type your model:

@@ -92,7 +92,7 @@ Operation stages (`pipelines` at the layer, a Resource, a family or a variant) r
 - **A transaction interceptor calls `next()` exactly once.** `next()` runs the steps. Calling it twice, or resolving without calling it, rolls the transaction back and answers `A3002`. An operation interceptor may answer without calling `next()`; a second call answers `A3000`.
 - **A failure in a transaction stage belongs to the whole transaction.** It goes to the transaction filters, the transaction rolls back, and the answer names no step (`cause.operation` is absent).
 
-`forceTransaction` can be set on a variant, a family, a Resource (`resources.<R>.forceTransaction`) or a layer. On a Resource or a layer it forces every write there, never a read. See [`forceTransaction`](/docs/pipelines#forcetransaction).
+`forceTransaction` can be set on a variant, a family, a Resource (`resources.<R>.forceTransaction`) or a layer. On a Resource or a layer it forces every write there, never a read. An explicit `false` on a Resource or an overlay narrows a wider `true`: a Resource's `false` wins over its layer's `true`, and an overlay's over the root's. A family's or a variant's `true` always forces. See [`forceTransaction`](/docs/pipelines#forcetransaction).
 
 ## A worked example: approval for a final amount
 
@@ -274,6 +274,7 @@ A step that is refused before `BEGIN` opens nothing. A step's guards and pipes r
 - The arguments are read-only. A pipe changes them by returning new ones, and once the validators have run (every value the caller sent before write compute, what compute set or changed after it), nothing can change them, so what the validators checked is what the adapter writes. An `after` hook gets a frozen copy of the result; to answer with a different result, use an interceptor. See [Read-only data](/docs/pipelines#read-only-data).
 - A required create field the caller left out is refused before the guards, so no pipe can fill it. Give the field a `compute.create` stage or a database default instead. See [Computed fields](/docs/computed-fields).
 - Without a transaction, a write has already committed when its `after` hook runs. Set `forceTransaction` on the operation when the hook's writes must commit or roll back with it.
+- A stage's `ctx` belongs to its request. A `ctx` call made after the request's answer is fixed (a fire-and-forget `void audit(ctx)` that awaits something before its write, a write in a `setTimeout`) is refused with `A3000` and runs nothing. Await the call in the stage, or make it through `framework.application`. A call already under way when the answer is fixed runs on, and the request then answers `A3001`, not `A2013`. See [A ctx call belongs to its request](/docs/pipeline-context#a-ctx-call-belongs-to-its-request).
 
 ## See also
 

@@ -7,11 +7,41 @@ section: about
 
 # Changelog
 
-`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth and `1.0.0-rc.21` is the nineteenth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth and `1.0.0-rc.22` is the twentieth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+
+## 1.0.0-rc.22
+
+The current release, published under the `rc` dist-tag (install with `@rc`). A `ctx` call made after its request was answered is refused, `$access` offers the verbs your access provider declares, and `aventara-build` refuses an `@aventara/core` of another version. Upgrading from 1.0.0-rc.21: see [Upgrading](/docs/upgrading#from-100-rc21-to-100-rc22).
+
+**Stages**
+
+- A stage's `ctx` belongs to its request. A `ctx` call (`ctx.<Resource>.<family>.<variant>()`, `ctx.$sql` or `ctx.$transaction`) made after its request has been answered is refused: it runs nothing, code that awaits it gets `AvInternalError` (`A3000`), and the diagnostics sink gets the reason. The framework's own refused promise is marked handled, so a bare call nobody awaits raises no unhandled rejection. The `tx` a `ctx.$transaction` hands its work is refused the same way once that work has settled. Before, such a call ran on its own: under `forceTransaction` it no longer had the operation's transaction, and outside one it could save a row after the request had answered `A2013`.
+- A `ctx` call already under way when the answer is fixed runs on (a `ctx.$transaction` runs its work to its end and commits) and counts as a write that may still be saved, so the request answers `A3001`, not `A2013`. An `A2013` now always means that nothing of the request was saved, or ever will be. A fire-and-forget audit through `ctx` that awaits anything before its write no longer writes: await it in the `after` hook, or make it through `framework.application`.
+- When a stage's own `ctx.$transaction` fails and rolls back, the stage's filters get the database's own error instead of the generic `A3001` one, when the rollback left nothing of the request saved: in a guard, or a stage of an operation without `forceTransaction`. A filter that answers a busy database with `A2013` now answers it for a stage's own transaction too.
+
+**Access**
+
+- `$access` offers the verbs your access provider declares in `access.client.verbs` (`{ method, path, args?, result?, call }`), under any name; the framework itself names only `can` and `me`. The generated client, `framework.serverClient` and Next's `avClient` offer exactly the declared verbs, in name order, typed from the declaration. A verb without `result` resolves nothing. State a provider with `satisfies AvAccessProvider`, not as an annotation. `AvAccessVerbs`'s third type parameter now maps each verb to `{ args?, result? }`.
+- Declarations are checked when the Framework is built, each refusal a `CONFIG_*` diagnostic at the provider's path, and the client generator checks every ClientContract it reads the same way: the verb name, route and schema rules, at most 32 verbs. A malformed name is now `CONFIG_INVALID_VALUE`, not `CONFIG_UNKNOWN_PROPERTY`.
+- Arguments are closed, and refused before anything is sent (`A2004`). An answer is projected onto its result schema on every client; one that does not fit is refused, as `A3000` on the server (it was a `TypeError`) and `AvTransportError` in the generated client, and reported to `diagnostics` as `access-result-mismatch`. Declared `GET` verbs are fetched with `cache: "no-store"`. Declared verbs are not offered to agents.
+- The ClientContract hash changes for an application whose provider declares a verb without a result. Apps that use Aventara Access upgrade the framework to 1.0.0-rc.22 and Access to 1.0.0-rc.9 together, in one deploy: Access 1.0.0-rc.9 requires framework 1.0.0-rc.22, and an older Access (1.0.0-rc.8 or earlier) with 1.0.0-rc.22 refuses a two-factor sign-in through `$access.signIn`.
+
+**Configuration and types**
+
+- A resource Json Shape may nest at most 256 levels; a deeper one is refused at its field's `definition` with `CONFIG_INVALID_VALUE`.
+- Building an `AvZ` shape whose parts reuse one sub-shape no longer takes time that doubles with each level.
+
+**CLI and build**
+
+- `aventara-build` refuses to run with an `@aventara/core` of another version, in one sentence that names both versions. It reads the `@aventara/core` in the project's own `node_modules` and refuses a project with none there, so a Yarn Plug'n'Play or Deno project is refused; a tsconfig `paths` entry for `@aventara/core` outside the project is refused too. With pnpm, upgrade with `--ignore-scripts` on both `pnpm add` commands, then `pnpm rebuild --pending` and `pnpm run aventara:prepare`.
+
+**Agent skills**
+
+- The stages reference opens with a short guide to picking a stage, lists where `forceTransaction` can be set and how an explicit `false` narrows a wider `true`, warns against a trial `ctx.$transaction` in a guard, states the late `ctx` call rule, and says that `framework.application` is bound by the application layer's limits and that a single `bigint` anywhere in an `AvError`'s `details` drops the whole value.
 
 ## 1.0.0-rc.21
 
-The current release, published under the `rc` dist-tag (install with `@rc`). The ClientContract hash covers the wire grammars, so every deployment's hash changes once; a `state` that rejects with a 429 answers `429 A2015`; and `A2013` is answered only when nothing of the request was saved. Upgrading from 1.0.0-rc.20: see [Upgrading](/docs/upgrading#from-100-rc20-to-100-rc21).
+The ClientContract hash covers the wire grammars, so every deployment's hash changes once; a `state` that rejects with a 429 answers `429 A2015`; and `A2013` is answered only when nothing of the request was saved. Upgrading from 1.0.0-rc.20: see [Upgrading](/docs/upgrading#from-100-rc20-to-100-rc21).
 
 **Contract hash**
 
