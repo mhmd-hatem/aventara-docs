@@ -558,7 +558,7 @@ When the configuration cannot be built into contracts, `createFramework` (and `A
 
 **Unknown configuration key.**
 
-- Cause: A key the configuration does not define at that place: a typo, or a key written at the wrong level of the tree. `policy` and `prebuilt` are root-only keys; in an overlay they read as unknown.
+- Cause: A key the configuration does not define at that place: a typo, or a key written at the wrong level of the tree. `policy` and `prebuilt` are root-only keys; in an overlay they read as unknown. An access provider's verb declares only method, path, args, result and call; a verb's name is never unknown, since every name is the provider's own.
 - Fix: Remove it, or move it where it belongs (the configuration reference's "Where a key can go").
 
 #### `CONFIG_INVALID_TYPE`
@@ -572,7 +572,7 @@ When the configuration cannot be built into contracts, `createFramework` (and `A
 
 **A configuration value is not allowed.**
 
-- Cause: A malformed api or mcp path, a negative limit, an unknown transactionsStyle, a format that is not a named zod format, forceTransaction under an effective transactionsStyle "none", an after check on any action but update, or a policy engine's governed, paths or afterChecks naming a Resource, field or path the Core Contract does not have, or its unheld naming a Resource the data source's model does not have (the message names the Resource or the rule).
+- Cause: A malformed api or mcp path, a negative limit, an unknown transactionsStyle, a format that is not a named zod format, forceTransaction under an effective transactionsStyle "none", an after check on any action but update, or a policy engine's governed, paths or afterChecks naming a Resource, field or path the Core Contract does not have, or its unheld naming a Resource the data source's model does not have, a Json shape nested deeper than 256 levels, or an access provider's client breaking a declaration rule: a verb name that is not lower camel case or is reserved (can, then, catch, finally, toJSON, asymmetricMatch, Object.prototype's names), more than 32 verbs, a path or url outside the strict route charset or inside the protocol's or the MCP endpoint's namespace, a GET verb with args, me not a GET verb with a result and no args, two verbs on one route, or a schema outside the subset, deeper than 16 levels, over 256 nodes, naming __proto__, constructor or prototype, a free-form record in a result, or a union branch an earlier one shadows (the message names the Resource or the rule).
 - Fix: Use a value the message allows.
 
 #### `CONFIG_MOVED_PROPERTY`
@@ -737,8 +737,8 @@ When the configuration cannot be built into contracts, `createFramework` (and `A
 
 **The compiled client contract is invalid.**
 
-- Cause: The finished client contract failed its own structural check: a framework defect.
-- Fix: Report it with the diagnostic's path and message.
+- Cause: The finished client contract failed its own structural check: a Json shape that nests deeper than 256 levels, an access provider's client that the configuration's check let through, or otherwise a framework defect.
+- Fix: Flatten a Json shape the message names to at most 256 levels; for anything else, report it with the diagnostic's path and message.
 
 ### Startup warnings
 
