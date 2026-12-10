@@ -18,7 +18,7 @@ Ask what your code needs to know, and when.
 - **It judges one value** (length, range, format): a **validator**.
 - **It fills in a field's value**: **compute**.
 - **It checks stored rows before the write, and must still hold at commit** (a ticket must still be open): a **`before` hook**, with `forceTransaction: true` on the operation.
-- **It needs a value the operation computes or writes** (a recomputed total, the new row's id): an **`after` hook**, with `forceTransaction: true`. When the value is settled only after several steps, or another step can still change it, use the Resource's **transaction `after` hook** (`resources.<R>.transactions.pipelines.hooks.after`), which runs after every step. A throw there rolls the whole transaction back.
+- **It needs a value the operation computes or writes** (a recomputed total, the new row's id): an **`after` hook**. It gets the written row's identifiers as `ctx.$written` with or without a transaction; set `forceTransaction: true` when a throw must roll the write back, or when the hook's own writes must commit with it. When the value is settled only after several steps, or another step can still change it, use the Resource's **transaction `after` hook** (`resources.<R>.transactions.pipelines.hooks.after`), which runs after every step. A throw there rolls the whole transaction back.
 - **It wraps the execution** (timing, `try`/`catch`, `AsyncLocalStorage`, an answer from a cache, a different result): an **interceptor**. It cannot retry: `next()` runs once.
 - **It turns an error into an answer**: a **filter**. It cannot turn a failure into a success.
 - **It judges the whole plan** (at most one delete per plan): a Resource **transaction guard**.
@@ -45,11 +45,11 @@ A value write compute sets is known before the write: a `before` hook reads it i
 
 ### When it runs, and what a throw does
 
-A plain call without `forceTransaction` opens no transaction: each write commits as it runs. (With a policy, a write the policy checks after it runs gets a one-step transaction of its own, without transaction stages. Do not rely on it: set `forceTransaction`.) With `forceTransaction` on the operation, or as a step of a [transaction plan](/docs/transactions), the stages split around `BEGIN`.
+A plain call without `forceTransaction` opens no transaction: each write commits as it runs. (With a policy, a write the policy checks after it runs gets a one-step transaction of its own, without transaction stages, when the operation's effective `transactionsStyle` is `"server"` or `"interactive"`. Do not rely on it: set `forceTransaction`.) With `forceTransaction` on the operation, or as a step of a [transaction plan](/docs/transactions), the stages split around `BEGIN`.
 
 | Stage | With `forceTransaction`, or in a plan | A throw or a refusal there |
 |---|---|---|
-| Guard, field write guard, pipe | before `BEGIN` | refuses the call; no transaction is opened, and no interceptor or hook runs |
+| Guard, field write guard, pipe | before `BEGIN` | refuses the call; no transaction is opened, and no interceptor or hook runs. A thrown error still goes to the operation's filters |
 | Field pipe, validators | before `BEGIN` for the caller's literal values; inside, at the step, for a `$ref` value, and the validators also for what compute or a `before` hook set | before `BEGIN`: refuses with nothing opened. Inside: rolls back |
 | Compute (write) | inside, at the step | rolls back |
 | Interceptor, `before` hook, `after` hook | inside, around the step's write | rolls back every step |
@@ -68,7 +68,7 @@ Without a transaction, an `after` hook runs after the write has committed. A thr
 |---|---|---|---|
 | Guard | `ctx.$args` as the caller sent it (in a plan, `$ref`s unresolved), `ctx.$state`, `ctx.$transport` | run on their own, outside any transaction: a write commits at once | nothing but `ctx.$state` |
 | Field write guard | the sent value, and the guard's `ctx` | as a guard's | nothing but `ctx.$state` |
-| Pipe | the arguments as the pipes so far left them | as a guard's | the arguments, by returning new ones (the only stage that does) |
+| Pipe | the arguments as the pipes so far left them | as a guard's | the arguments, by returning new ones (the only operation stage that does; a transaction pipe can change a step's `args`) |
 | Field pipe | the one value; no `ctx` | – | that value |
 | Validators | the one value; no `ctx` | – | nothing |
 | Compute (write) | `data` (this record, built so far) and `ctx.$args` | reads only, inside the transaction when there is one | the field's value |
@@ -123,8 +123,9 @@ const totalWithinLimit: AvTransactionAfterHook<Model> = async (_results, ctx) =>
   for (const id of ctx.$state.changedOrders ?? []) {
     // Inside the transaction: the total as the steps left it, not yet committed.
     const order = await ctx.Order.find.unique({ where: { id }, select: ["total"] });
-    const total = Number(order.total.toString());
-    if (total > limit) {
+    // A decimal is an AvDecimal, a class instance: `details` takes plain JSON only, so send its text.
+    const total = order.total.toString();
+    if (Number(total) > limit) {
       // Rolls back every step. The caller gets the figure it needs approval for.
       throw new AvError("A4002", {
         message: "This order's total needs a manager's approval.",
@@ -147,7 +148,9 @@ export const order = defineResource<Model>()("Order", {
             after: [
               (_result, ctx) => {
                 // A later step may still change the total, so only note the order here.
-                ctx.$state.changedOrders = [...(ctx.$state.changedOrders ?? []), ctx.$written.id];
+                // An order updated twice in one plan is noted once.
+                const noted = ctx.$state.changedOrders ?? [];
+                if (!noted.includes(ctx.$written.id)) ctx.$state.changedOrders = [...noted, ctx.$written.id];
               },
             ],
           },
@@ -159,7 +162,8 @@ export const order = defineResource<Model>()("Order", {
 });
 ```
 
-- The caller gets `A4002` with `cause.details` (`{ orderId, total, limit }`), and nothing of the request is saved.
+- The caller gets `A4002` with `cause.details` (`{ orderId, total, limit }`, the total as text), and nothing of the request is saved.
+- `details` must be plain JSON: objects, lists, strings, finite numbers, booleans and `null`, at most 1,000 characters of JSON and 16 levels deep. A class instance (an `AvDecimal`, a `Date`) or a `bigint` anywhere in it, or a value over those limits, drops the whole of `details`: the caller gets none, and only the `diagnostics` sink hears why. Send a decimal as its text.
 - Note the order in every operation that can change its total, a line's create, update and delete included, each under `forceTransaction`. A transaction `after` hook runs only for a Resource with a top-level step in the transaction, so register it on each of those Resources too. A plan that touches two of them runs it twice, which repeats the same check.
 - When one operation's own write settles the figure and no other step can change it, an `after` hook of that operation under `forceTransaction` is enough. It reads the row through `ctx`, using `ctx.$written.id`.
 - Under PostgreSQL's default isolation, two transactions can both pass a check before either commits. When two requests can race on one order, see [Check, then act](/docs/pipelines#check-then-act).
