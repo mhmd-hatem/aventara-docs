@@ -11,7 +11,7 @@ Aventara `1.0.0-rc.22` is the twentieth published release candidate (`1.0.0-rc.5
 
 ## From 1.0.0-rc.21 to 1.0.0-rc.22
 
-> **Apps that use Better Auth's `twoFactor()` through [Aventara Access](https://www.npmjs.com/package/@aventara/access): stay on 1.0.0-rc.21 until Access 1.0.0-rc.10.** Access 1.0.0-rc.9 still declares a `signIn` answer that a two-factor sign-in does not fit, so with 1.0.0-rc.22 every two-factor sign-in through `$access.signIn` is refused: `AvTransportError` in the generated client, `AvInternalError` (`A3000`) on the server. Without `twoFactor()`, Access 1.0.0-rc.9 works with 1.0.0-rc.22, except that until Access 1.0.0-rc.10 `signOut`, `resetPassword` and the kiosk's `lock` resolve their result objects (`{ success }`, `{ status }`), not nothing.
+> **Apps that use [Aventara Access](https://www.npmjs.com/package/@aventara/access): upgrade the framework to 1.0.0-rc.22 and Access to 1.0.0-rc.9 together, in one deploy.** Access 1.0.0-rc.9 requires framework 1.0.0-rc.22, and an older Access (1.0.0-rc.8 or earlier) with 1.0.0-rc.22 refuses a two-factor sign-in through `$access.signIn`.
 
 A `ctx` call made after its request was answered is now refused, `$access` offers the verbs your access provider declares, and `aventara-build` refuses an `@aventara/core` of another version. The ClientContract hash changes only for an application whose access provider declares a verb without a `result`. Each row of the table below says what to do; a row that says "Nothing" needs no change.
 
