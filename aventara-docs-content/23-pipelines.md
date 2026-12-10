@@ -362,7 +362,7 @@ const oneProjectDeletePerPlan: AvTransactionGuard = (ctx) =>
 
 ### `forceTransaction`
 
-Outside a transaction, a write is already committed when its `after` hook runs. `forceTransaction: true` on a family or a variant makes a plain call of that operation a one-step transaction:
+Outside a transaction, a write is already committed when its `after` hook runs. `forceTransaction: true` on a family or a variant makes a plain call of that operation a one-step transaction (on a Resource or a layer, every write there; see below):
 
 ```text
 validate -> policy admission (with a policy) -> guards -> pipes -> validators (every value the caller sent) -> BEGIN -> the Resource's transaction stages
@@ -386,7 +386,8 @@ resources: {
 ```
 
 - The after hook's `ctx` calls and `ctx.$sql` join the transaction, so a side effect on other rows (an outbox event, a counter on another Resource) commits with the write or not at all. See the [recipes](/docs/pipeline-context#recipe-an-outbox-that-commits-with-the-write).
-- The operation is forced when any layer sets it, the root or the operation's overlay. Nothing below unforces it.
+- The operation is forced when any layer sets it on its family or variant, the root or the operation's overlay. Nothing unforces that.
+- `forceTransaction` can also be set on a Resource (`resources.<R>.forceTransaction`) and on a layer (`forceTransaction` at the layer's top level). It forces every write there; a read is never forced this way. An explicit value wins as for `limits` and `transactionsStyle`: the Resource's over the layer's, an overlay's over the root's, so `false` turns a wider `true` off. It never turns off a family's or a variant's `true`.
 - As a step of a plan, a forced operation is just a step: the plan's transaction already wraps it.
 - It needs transactions. Under an effective `transactionsStyle: "none"` it is a startup error (`CONFIG_INVALID_VALUE`), and a type error where the types know the style is `"none"`. Under `"server"` it runs: that style keeps the transactions the server opens and takes plans away from callers ([Configuration](/docs/configuration#transactions)).
 - Operations without it stay unwrapped. Force only the operations whose hooks write.
@@ -505,7 +506,7 @@ An issue keeps its `path` inside a transaction. In a transaction step you can wr
 
 ## What an after hook may and may not do
 
-Outside a transaction, the write is already committed when an `after` hook runs, so an unwrapped operation's after hooks should observe (audit, metrics, notifications), not undo. To make a hook's writes commit with the operation, set [`forceTransaction`](#forcetransaction) on it. Inside a transaction plan, a step's interceptors and hooks run inside the database transaction, so an error thrown in one (a `before` hook refusing step 2, say: `A4002` with `operation: 1`) rolls the whole plan back ([Transactions with $ref](/docs/transactions-with-ref)). A step that a guard or a pipe refuses is refused before the transaction opens.
+Outside a transaction, the write is already committed when an `after` hook runs, so an unwrapped operation's after hooks should observe (audit, metrics, notifications), not undo. To make a hook's writes commit with the operation, set [`forceTransaction`](#forcetransaction) on it. Under `forceTransaction` an `after` hook is also where a check on a figure the write produced belongs (a recomputed total over a limit): it reads the row through `ctx`, inside the transaction, and a throw rolls the write back. When the figure is settled only after several steps, check it in the Resource's transaction `after` hook ([A worked example](/docs/which-stage#a-worked-example-approval-for-a-final-amount)). Inside a transaction plan, a step's interceptors and hooks run inside the database transaction, so an error thrown in one (a `before` hook refusing step 2, say: `A4002` with `operation: 1`) rolls the whole plan back ([Transactions with $ref](/docs/transactions-with-ref)). A step that a guard or a pipe refuses is refused before the transaction opens.
 
 An `after` hook gets a frozen copy of the result. On a single-row write it gets the written row's identifiers as `ctx.$written` (`ctx.$written.id`), whatever the caller selected.
 
