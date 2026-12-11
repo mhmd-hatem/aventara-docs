@@ -306,10 +306,10 @@
     "headline": "Know exactly who can do what.",
     "detail": "Write role-first rules that follow your schema. Access decides which rows and fields a caller may use. Better Auth handles sign-in and credentials.",
     "accent": "mint",
-    "currentVersion": "1.0.0-rc.4",
+    "currentVersion": "1.0.0-rc.9",
     "versions": [
       {
-        "version": "1.0.0-rc.4",
+        "version": "1.0.0-rc.9",
         "source": {
           "kind": "local",
           "path": "aventara-access-docs-content",
@@ -420,7 +420,7 @@
       "Sessions, tokens and MCP agents",
       "Audit the rule behind a decision"
     ],
-    "install": "npm install --save-exact @aventara/access@rc better-auth@~1.7.12",
+    "install": "npm install --save-exact @aventara/access@rc better-auth@1.7.29",
     "statusAnchor": "status-and-requirements",
     "redirects": [],
     "logo": {
