@@ -91,8 +91,8 @@ The call is checked as the route would be:
 - the audit log, which records the sign-in with origin `client`.
 
 `signIn` is no password check. Do not call it to confirm a signed-in user's password before a sensitive action: it
-opens a real session for the user and records a sign-in in the audit log, and a success clears the account's failed
-sign-ins. Ending that session afterwards by its start time also ends any session the user opened meanwhile, such as a
+opens a real session for the user and records a sign-in in the audit log, and a success clears the failed `signIn`
+calls counted for that email (and, beside the kiosk, the user's failed PINs). Ending that session afterwards by its start time also ends any session the user opened meanwhile, such as a
 PIN switch on a till. Use `access.confirmPassword` instead.
 
 ## Confirming a password on the server
@@ -116,8 +116,10 @@ export async function deleteAccountAction(password: string) {
 
 - It rejects with Better Auth's refusal: `401` without a session, `400 INVALID_PASSWORD` for a wrong password, and
   Better Auth's `429` when the rate limit refuses it.
-- It is under Access's rate limit on server calls, like `signIn`: by client address, and by the user, whose 10 wrong
-  passwords refuse the next try, the right one too, for 5 minutes.
+- It is under Access's rate limit on server calls, like `signIn`: by client address (Better Auth's
+  `rateLimit.window`/`max` for `/verify-password`, 100 tries in 10 seconds by default, or a `customRules` entry), and
+  by the user, whose 10 wrong passwords refuse the next try, the right one too, for 5 minutes; the count is
+  `confirmPassword`'s own, apart from sign-in's.
 - A wrong password is a `sign-in-failed` on `/verify-password` in the audit log, by the HMAC of the user's id, never the
   id or the password. A right one records nothing.
 - It opens no session, issues no token, does not extend the session it reads, and confirms the password only, never a
@@ -147,10 +149,17 @@ kiosk's `lock`): its call is sent no body and only the headers it needs (`cookie
 Each call is counted in two buckets, and refused when either is full:
 
 - **By client address**, read from the request's headers as Better Auth reads it (`advanced.ipAddress`). With
-  `disableIpTracking` there is no address bucket.
-- **By target**: the email the call names, a password reset's token, or (`confirmPassword`) the signed-in user, as its
-  HMAC. It counts failures: 10, each within 5 minutes of the one before, refuse the account's next try, the right
-  password too, until 5 minutes have passed. A success clears the count.
+  `disableIpTracking` there is no address bucket. In memory (Better Auth's default storage), a client's calls and its
+  requests to the route do not share one budget; with the database, a secondary or a custom storage they do.
+- **By target and route**: the email the call names, a password reset's token, or (`confirmPassword`) the signed-in
+  user, as its HMAC, counted separately for each route (`/sign-in/email`, `/sign-up/email`, `/reset-password`,
+  `/verify-password`). It counts failures: 10 on one route, each within 5 minutes of the one before, refuse that
+  route's next try for that target, the right password too, until 5 minutes have passed. A success clears that
+  route's count only. So wrong `confirmPassword` passwords do not lock the user's sign-in, and wrong sign-ins do not
+  lock `confirmPassword`. Only server calls are counted here. A browser's sign-in through Better Auth's own route has
+  Better Auth's per-address limit only (3 tries in 10 seconds on `/sign-in/*`), with no per-account count. With
+  `customStorage`, which can count but not clear, the target's count is kept in each server process's memory, so on
+  several instances each counts alone: use the database or `secondaryStorage`.
 
 A refused call throws Better Auth's own `429` (`TOO_MANY_REQUESTS`, with `X-Retry-After`), and the audit log records a
 `sign-in-failed` with reason `rate-limited`. Give the server the client's address, as the

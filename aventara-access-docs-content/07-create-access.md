@@ -498,8 +498,6 @@ declared in Babel's scope tracker": a type the discovery artifact re-exports, an
 Access closes Better Auth's tables to every request until you open them ([Better Auth's tables as
 Resources](/docs/auth-tables)).
 
-## User ids
-
 Under pnpm with `declaration: true` (the NestJS scaffold's `tsconfig.json` sets it), exporting the `createAccess`
 instance fails with `TS2883` or `TS2742` when a Better Auth plugin in it has types your project cannot name. `admin()`,
 `twoFactor()` and `passkey()` do (their types reach zod's, and `passkey()`'s `@simplewebauthn/server`'s), and other
@@ -519,6 +517,8 @@ Read the governed fields from your rules instead of writing them: with the build
 `{ readonly User: readonly "email"[] }` when they do). `Record<never, never>` type-checks whatever the rules govern,
 but the annotated instance then tells the framework's types and `access.policy` that no field is governed: use it
 only when the rules govern none.
+
+## User ids
 
 Better Auth's ids are strings. If `User.id` in `prisma/schema.prisma` is an `Int` (`aventara new` 1.0.0-rc.11 and
 earlier writes one), make it `id String @id @default(cuid())` before you run `generate`. Better Auth's numeric ids

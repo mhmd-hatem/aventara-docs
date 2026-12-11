@@ -136,6 +136,11 @@ An engine whose rules read another namespace decides nothing until
 
 ```ts
 // src/main.ts
+import { NestFactory } from "@nestjs/core";
+import { access } from "./access.js";
+import { beacon, beaconPins, environment } from "./access.beacons.js";
+import { AppModule } from "./app.module.js";
+
 async function bootstrap() {
 	await access.policy.checkBeacons(beacon, beaconPins, environment);
 	const app = await NestFactory.create(AppModule);

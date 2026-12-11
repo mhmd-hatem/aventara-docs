@@ -65,7 +65,7 @@ Find a name, then follow the link to the page that defines it.
 | `handler`, `api`, `options`, `$Infer`, `policy`, `state` (`{ headers, readOnly? }`, answering `{ me, device }`), `registry`, `client`, `mcp`, `beacon` | [createAccess](/docs/create-access#what-the-instance-holds) |
 | `client.verbs`: `signIn`, `signUp`, `signOut`, `resetPassword`, `me`, and the kiosk plugin's verbs (`switchUser`, `lock`, `setPin`, `enrollDevice`, `revokeDevice`) | [The $access verbs](/docs/access-verbs) |
 | `confirmPassword({ password, headers })` | [Confirming a password on the server](/docs/access-verbs#confirming-a-password-on-the-server) |
-| `kioskOf(auth).listDevices()`, `revokeDevice()`, `deviceOf()`, `setUserPin()`, `pinStatus()`, `issueDeviceEnrollmentCode()`, `consumeApproval()` | [Kiosk mode](/docs/kiosk#your-servers-own-calls) |
+| `kioskOf(auth).listDevices()`, `revokeDevice()`, `deviceOf()`, `setUserPin()`, `pinStatus()`, `issueDeviceEnrollmentCode()`, `listDeviceEnrollmentCodes()`, `revokeDeviceEnrollmentCode()`, `consumeApproval()`, `startBootstrap()`, `checkBootstrap()`, `setBootstrapPin()`, `finishBootstrap()` | [Kiosk mode](/docs/kiosk#your-servers-own-calls) |
 | `onboardingOf(auth).check` | [Onboarding](/docs/onboarding#your-servers-own-calls) |
 | `registry.createNamespace`, `rotateKey`, `revokeKey`, `assignResource`, `releaseResource`, `pushGuardrails` | [Registry](/docs/registry-and-cli) |
 | `authClient.access.can` | [The client plugin](/docs/better-auth-plugin#the-client-plugin) |
