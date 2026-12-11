@@ -148,8 +148,8 @@ kiosk's `lock`): its call is sent no body and only the headers it needs (`cookie
 `origin`, `referer`, the `sec-fetch-*` headers, and `x-forwarded-host` and `x-forwarded-proto` when Better Auth's
 `advanced.trustedProxyHeaders` is on).
 
-The storage is `rateLimit.customStorage` when set, else `rateLimit.storage`. That defaults to memory when there is no
-`secondaryStorage`, even when Better Auth has a database: a Prisma app's counts are kept in each process until you give
+The storage is `rateLimit.customStorage` when set, else `rateLimit.storage` (`"secondary-storage"`, the default with a
+`secondaryStorage`; `"database"`; or `"memory"`, the default without one, even with a database): a Prisma app's counts are kept in each process until you give
 Better Auth a `secondaryStorage` (it must implement `increment`) or set `rateLimit: { storage: "database" }` (see
 below for what the database does to the lockout).
 
@@ -169,7 +169,9 @@ any rule that is not `false` leaves the count by target on.
   `/verify-password`). It counts failures: 10 on one route, each within 5 minutes of the one before (in memory; with
   `secondaryStorage`, 5 minutes from the first failure, as your `increment` keeps its TTL; it must implement
   `increment`), refuse that route's next try for that target, the right password too, until 5 minutes have passed
-  (with `secondaryStorage`, until 5 minutes after the first failure). A success clears that
+  (with `secondaryStorage`, until 5 minutes after the first failure). With `secondaryStorage` the rate is the same:
+  10 failures per 5-minute window, though across the end of one window a burst of up to 19 fits in a few seconds. A
+  success clears that
   route's count only. So wrong `confirmPassword` passwords do not lock the user's sign-in, and wrong sign-ins do not
   lock `confirmPassword`. Only server calls are counted here. A browser's sign-in through Better Auth's own route has
   Better Auth's per-address limit only (3 tries in 10 seconds on `/sign-in/*` by default), with no per-account count. A
