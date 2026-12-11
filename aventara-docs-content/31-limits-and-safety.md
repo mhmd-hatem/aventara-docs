@@ -31,7 +31,7 @@ All of them are in the contract you can read at `GET /api/_contract` under `limi
 
 ## Changing them
 
-`limits` is one of the six layer keys, so it goes at the root and, to differ for one origin, in the `application` or `client` overlay. Each limit an overlay sets wins for that origin; every other limit comes from the root ([Configuration](/docs/configuration#root-and-layer-overrides)). Define only the limits you change:
+`limits` is one of the six layer keys, so it goes at the root and, to differ for one origin, in the `application`, `client` or `agent` overlay (the agent starts from the layer it [extends](/docs/mcp#what-an-agent-can-reach-the-agent-layer), the client's by default). Each limit an overlay sets wins for that origin; every other limit comes from the root (for the agent, from the layer it extends) ([Configuration](/docs/configuration#root-and-layer-overrides)). Define only the limits you change:
 
 ```ts
 return {
