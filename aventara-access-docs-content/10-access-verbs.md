@@ -148,14 +148,17 @@ kiosk's `lock`): its call is sent no body and only the headers it needs (`cookie
 `origin`, `referer`, the `sec-fetch-*` headers, and `x-forwarded-host` and `x-forwarded-proto` when Better Auth's
 `advanced.trustedProxyHeaders` is on).
 
-The storage is Better Auth's `rateLimit.storage`. It defaults to memory when there is no `secondaryStorage`, even when
-Better Auth has a database: a Prisma app's counts are kept in each process until you set
-`rateLimit: { storage: "database" }` or give Better Auth a `secondaryStorage`.
+The storage is `rateLimit.customStorage` when set, else `rateLimit.storage`. That defaults to memory when there is no
+`secondaryStorage`, even when Better Auth has a database: a Prisma app's counts are kept in each process until you give
+Better Auth a `secondaryStorage` (it must implement `increment`) or set `rateLimit: { storage: "database" }` (see
+below for what the database does to the lockout).
 
 Each call is counted in two buckets, and refused when either is full. A `customRules` entry that is `false` for the
 route, or a function that answers `false`, turns both buckets off for that call, the count by target too, as
 `enabled: false` does. Turning off Better Auth's address rule for a route (because a proxy or CDN limits by address)
-therefore also turns off the per-account lockout on that route's server calls.
+therefore also turns off the per-account lockout on that route's server calls. To keep it while leaving address limits
+to the proxy, give the route a rule with a very large `max` instead of `false` (`{ window: 10, max: 1_000_000 }`):
+any rule that is not `false` leaves the count by target on.
 
 - **By client address**, read from the request's headers as Better Auth reads it (`advanced.ipAddress`). With
   `disableIpTracking` there is no address bucket. In memory (`rateLimit.storage`'s default when there is no
@@ -164,8 +167,9 @@ therefore also turns off the per-account lockout on that route's server calls.
 - **By target and route**: the email the call names, a password reset's token, or (`confirmPassword`) the signed-in
   user, as its HMAC, counted separately for each route (`/sign-in/email`, `/sign-up/email`, `/reset-password`,
   `/verify-password`). It counts failures: 10 on one route, each within 5 minutes of the one before (in memory; with
-  `secondaryStorage`, 5 minutes from the first failure, as your `increment` keeps its TTL), refuse that
-  route's next try for that target, the right password too, until 5 minutes have passed. A success clears that
+  `secondaryStorage`, 5 minutes from the first failure, as your `increment` keeps its TTL; it must implement
+  `increment`), refuse that route's next try for that target, the right password too, until 5 minutes have passed
+  (with `secondaryStorage`, until 5 minutes after the first failure). A success clears that
   route's count only. So wrong `confirmPassword` passwords do not lock the user's sign-in, and wrong sign-ins do not
   lock `confirmPassword`. Only server calls are counted here. A browser's sign-in through Better Auth's own route has
   Better Auth's per-address limit only (3 tries in 10 seconds on `/sign-in/*` by default), with no per-account count. A
