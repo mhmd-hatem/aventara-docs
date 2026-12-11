@@ -49,8 +49,8 @@ Each value was checked against the package. Where an option sets it, the option 
 
 | What | Value |
 |---|---|
-| Rate limit scope | `signIn`, `signUp`, `resetPassword` calls, with Better Auth's own `rateLimit` options |
-| Failures per target before a refusal | 10, each within 5 minutes of the one before. A success clears the count. |
+| Rate limit scope | `signIn`, `signUp`, `resetPassword` and `confirmPassword` calls, and every plugin verb that takes arguments, with Better Auth's own `rateLimit` options. Only a plugin verb without arguments may be exempt (the kiosk's `lock`). |
+| Failures per target before a refusal | 10, each within 5 minutes of the one before. A success clears the count. The target is the email a call names, a reset's token, or (`confirmPassword`) the signed-in user. |
 | Refusal lasts | Until 5 minutes have passed |
 
 ## The registry
@@ -70,7 +70,7 @@ The kiosk plugin's (`@aventara/better-auth-kiosk`), set in `kiosk({ … })` ([Ki
 
 | What | Value | Set by |
 |---|---|---|
-| Idle timeout | 300 seconds. Whole seconds from 60 to 3600. | `idleTimeout` |
+| Idle timeout | 300 seconds. Whole seconds from 60 to 3600, or a function `({ user, session }) => seconds` read on every request (an answer outside 60 to 3600 refuses that request with `500 KIOSK_OPTIONS_INVALID`). | `idleTimeout` |
 | Device credential | 32 random bytes, HTTP-only cookie, kept 400 days, `SameSite=Lax` | fixed |
 | Freshness of an enrolling session | Better Auth's `session.freshAge` (one day by default) | `session.freshAge` |
 | PIN length | 6 to 12 digits | fixed |
@@ -82,6 +82,9 @@ The kiosk plugin's (`@aventara/better-auth-kiosk`), set in `kiosk({ … })` ([Ki
 | Device enrollment code lifetime | 300 seconds. Whole seconds from 60 to 900. | `deviceEnrollmentCode.lifetime` |
 | Device enrollment codes per call | 1. From 1 to 10. | `deviceEnrollmentCode.batch` |
 | Supervisor approval lifetime | 60 seconds. Whole seconds from 10 to 300. | `approval.lifetime` |
+| First-run bootstrap lifetime | 900 seconds. Whole seconds from 60 to 3600; `false` turns the bootstrap calls off (`404`). | `bootstrap.lifetime` |
+| Recovering a till revoked for a reused credential | Within 30 days of the revocation, once. Off by default (`404 KIOSK_FEATURE_OFF`). | `recoverDevices` |
+| `pinStatus` users per call | Up to 500 | fixed |
 
 ## The audit log
 

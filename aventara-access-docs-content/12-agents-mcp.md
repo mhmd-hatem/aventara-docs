@@ -24,6 +24,10 @@ v=$(npm ls better-auth --depth=0 --json | node -p 'JSON.parse(require("fs").read
 npm install --save-exact "@better-auth/core@$v" "@better-auth/oauth-provider@$v" "@better-auth/cimd@$v"
 ```
 
+The samples here assume PostgreSQL. On SQLite, Better Auth's `generate` with the OAuth provider writes
+`clientCredentialsScopes String? @default([])`, which Prisma refuses (its validation error P1012); in a review, writing the default as the
+string `@default("[]")` passed `prisma validate`. That is Better Auth's CLI, not Access.
+
 ```ts
 // src/access.mcp.ts
 import { createAccess } from "@aventara/access/auth";
@@ -126,8 +130,8 @@ the token stops.
 
 ### Better Auth on Prisma's adapter
 
-Better Auth's OAuth provider cannot register its resource on Better Auth's Prisma adapter (1.7.12 to 1.7.20, the
-latest when this was written): it writes `allowedScopes: null`, and the `String[]` column `auth generate` writes for it
+Better Auth's OAuth provider cannot register its resource on Better Auth's Prisma adapter (checked on 1.7.20 and
+1.7.27): it writes `allowedScopes: null`, and the `String[]` column `auth generate` writes for it
 is a list Prisma will not leave unset.
 Run Better Auth on a `pg` `Pool` (its built-in Kysely), as the samples on this page do. The tables can still live in
 your Prisma schema: `auth generate` writes them, `prisma db push` makes them, and `resources.authTables` names the
@@ -173,6 +177,13 @@ answers an agent's token `null`.
 With `@better-auth/cimd`, an agent's client registers itself by its `client_id`, the URL of its metadata document, and
 your consent page can name the domain it comes from.
 
+`@better-auth/cimd` 1.7.27 binds one metadata field to the `client_id`'s origin by default, `post_logout_redirect_uris`
+(its `originBoundFields`). `client_uri`, `logo_uri`, `tos_uri` and `policy_uri` may name another origin, as long as each
+is a credential-free http(s) URL on a public host. 1.7.17 refused a `client_uri` on another origin. Access
+does not set `originBoundFields`.
+
+Never present a client's `client_uri`, `logo_uri` or `client_name` as who it is: its metadata document says them, and so does any client. Show the domain of its `client_id`.
+
 Open dynamic registration (`allowDynamicClientRegistration` with `allowUnauthenticatedClientRegistration: true`)
 registers any client as whoever it says it is. Access refuses it unless you acknowledge it with
 `mcp: { resource, openRegistration: true }`. Registration by a signed-in user or with an initial access token needs no
@@ -180,6 +191,10 @@ acknowledgement.
 
 Your consent page is your app's. Show the client's name, the domain of its metadata document and the host of the
 redirect URI it asked for, and say what each scope lets the agent do.
+
+With `@better-auth/api-key` sessions on (`enableSessionForAPIKeys`), an API key alone can record its owner's consent
+to a client, and the user's own authorization request for that client then skips the consent page. [Tokens and
+sessions](/docs/create-access#tokens-and-sessions) has a `before` hook, `keyRecordsNoConsent`, that refuses the consent routes to a key.
 
 ## What Access refuses at startup
 
@@ -195,7 +210,7 @@ redirect URI it asked for, and say what each scope lets the agent do.
 - an endpoint that is the provider's own UserInfo URL;
 - the `service` profile, which hands no browser a session to consent in.
 
-A provider or a `cimd()` outside `~1.7.12` is refused with `ACCESS_BETTER_AUTH_VERSION`. Every
+A provider or a `cimd()` outside `~1.7.27` is refused with `ACCESS_BETTER_AUTH_VERSION`. Every
 authorization request must use PKCE with SHA-256 and carry its own parameters; one without, or one by reference
 (`request_uri`), is refused with `400 invalid_request`.
 

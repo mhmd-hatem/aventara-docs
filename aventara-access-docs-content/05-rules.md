@@ -138,7 +138,8 @@ model from `@/aventara/generated/discovery.artifact` there.
 | `.contract()` | Compiles the rules to a policies file |
 | `.engine(options?)` | Builds the engine from the rules |
 
-The built-in subjects are `signedIn` (any non-null principal) and `anyone` (the anonymous caller, `null`, too). A
+The built-in subjects are `signedIn` (any non-null principal) and `anyone` (the anonymous caller, `null`, too).
+A device with no user (a kitchen screen beside the kiosk plugin) is no subject: Access grants go to people only. Decide what such a device may do in your server code, keyed on the device's id (`kioskOf(auth).deviceOf({ headers })`), never through an `anyone` grant, which opens the rows to every anonymous caller too. A
 grant's options are `name`, `where`, `in`, `fields`, `after` and `write: { except }`. A deny's options are `name`,
 `where` and `if: { claims, origin }`.
 
@@ -301,7 +302,17 @@ Govern every field your roles, claims or principal read, usually as `"write"`. A
 reader still sees it. `"read"` fits a field people write and almost nobody reads back, such as a government id.
 
 Selecting a field governed for reading without a grant that opens it is refused with `403 A4002`, and so is setting a
-field governed for writing without a grant that names it. The field is never dropped quietly.
+field governed for writing without a grant that names it. Each field governed for writing that an update changes must be
+writable by a grant that covers the row both before and after the update: another update grant whose condition covers
+the row does not lift the bound of the one that names the field. Each changed field is held on its own, so two fields
+may be written by two grants, one naming each; the rows in between (as if one field had changed first) are not
+checked. The field is never dropped quietly.
+
+When a request would fail two ways, the answer follows `@aventara/core` 1.0.0-rc.19's order of questions. A refusal that depends on the row (no grant covers this row) answers not found for a row outside the caller's scope or one that does not exist. A refusal that does not depend on the row, such as writing a field no grant ever writes or an action no grant allows at all, answers `403 A4002` for any row, existing or not, so it reveals nothing about the row.
+
+A framework after hook (a pipeline stage that returns `{ result }`) gives Access's per-row read checks nothing to
+re-check: they ran before the hook, on the rows the operation read. A hook must return only values the caller may read. The answer is still projected to the caller's select and the layer's exposure, so a field the caller did not select never appears; only values in selected fields can be wrong.
+Access does not look at what a hook adds, replaces or reads from elsewhere.
 
 - A relation and its reference fields are governed together, with one mode. `.govern("Post", ["author"])` without
   `"authorId"`, or the reverse, is refused when the rules compile.
@@ -315,6 +326,101 @@ field governed for writing without a grant that names it. The field is never dro
 
 `write: { except: [...] }` keeps fields out of what a create or an update may set. A relation and its reference fields
 are locked together.
+
+## A membership's role is a list
+
+Better Auth's organization plugin keeps a member's roles in one column, joined by commas: `employee,owner` is an
+employee and an owner. Under `createAccess` or [the plugin](/docs/better-auth-plugin), the rules read that column (the
+organization plugin's `member.role`, whatever your schema calls its Resource) as a list, with the operators Prisma has
+for a scalar list:
+
+| Condition | The rows whose role list |
+|---|---|
+| `role: "owner"`, or `{ has: "owner" }` | holds `owner`: `owner`, `admin,owner`, `employee,owner`; never co-owner, owner2 or owners |
+| `NOT: { role: "owner" }` | holds no `owner` |
+| `{ hasSome: ["owner", "admin"] }` | holds at least one of them |
+| `{ hasEvery: ["owner", "admin"] }` | holds both |
+| `{ isEmpty: true }`, `{ isEmpty: false }` | holds no role, holds a role |
+| `{ equals: ["owner", "admin"] }` | is exactly these roles, in any order: `admin,owner` and `owner,admin`, never `owner` or `admin,member,owner` |
+
+```text
+orgOwner: {
+  on: "Organization",
+  where: { memberships: { some: { userId: me.id, role: "owner" } } },
+},
+grant("orgAdmin", "update", "Membership", {
+  where: { organizationId: me.org, NOT: { role: { hasSome: ["owner", "admin"] } } },
+  fields: ["Membership.role"],
+}),
+grant("orgManager", "create", "Membership", {
+  where: { organizationId: me.org, role: { equals: ["employee"] } },
+  fields: ["Membership.role"],
+}),
+```
+
+Access asks the database with exact matches on the stored list: the whole value is the role, or the role stands
+between the start or a comma and a comma or the end (`equals "owner"`, `startsWith "owner,"`, `endsWith ",owner"`,
+`contains ",owner,"`). The framework checks at startup that the role field can be filtered with these four operators.
+`can` reads a row the same way. Prisma itself takes no bare value on a scalar-list field (only `has`, `hasSome`,
+`hasEvery`, `isEmpty` and `equals`); Access reads a bare role name as `has`, so a rule written `role: "owner"` keeps
+working and now also matches a member who holds owner beside another role.
+
+`equals` with a list is Prisma's list equality, order aside: the list holds exactly these roles. Access asks it as
+`in` with every order the stored list can take (`{ in: ["admin,owner", "owner,admin"] }`), so it names at most five
+roles, each once, each a name with no whitespace or comma; an empty list is refused when the rules compile (write
+`isEmpty: true`). A stored list that names a role twice (`owner,owner`, which Better Auth's own API can store) is not
+exactly `["owner"]`. `equals` with a string (`{ equals: "owner" }`) is the bare value: `has`.
+
+Refused when the engine is built, with `ACCESS_POLICIES_INVALID` and the rule's name:
+
+- `{ not: "owner" }`, `in` and `notIn`. They compare the whole stored string, so `employee,owner` passes
+  `{ not: "owner" }`. Write `NOT: { role: "owner" }`, `NOT: { role: { hasSome: [...] } }`, or `equals: [...]` for an
+  exact set. A null test (`role: null`, `{ not: null }`) is kept, and so is an `in` that lists every order of one set
+  of roles, which is what `equals: [...]` compiles to.
+- A role name with whitespace, a comma, `%`, `_`, `\` or a capital ASCII letter. Prisma writes `startsWith` and
+  `contains` as SQL LIKE and escapes neither `%` nor `_`, and SQLite's LIKE ignores the case of ASCII letters, so a
+  role a rule compares holds none of them. `""` in `has`, `hasSome` or `hasEvery` is refused when the rules compile:
+  a list without roles is `isEmpty: true`. A `me` value that is no such role name
+  counts as missing ([Missing values fail closed](#missing-values-fail-closed)).
+- In a create or update grant that names the role (`fields: ["Membership.role"]`), a condition that holds a role in
+  the list the write sets: `where: { role: "employee" }` would let a manager write `employee,owner`, which holds
+  employee. Say what the grant may hand out instead: `equals: ["employee"]` for exactly that set (the way to say
+  "employees only"), `NOT: { role: { hasSome: [...] } }` for anything without the roles it may not give, or
+  `isEmpty: true`. `{ equals: "owner" }` and `hasSome` are refused there like the bare value, and so is
+  `NOT: { role: { equals: [...] } }`, which lets any other list through. The same goes for a row role held on the
+  membership itself. A condition that reaches a
+  membership through a relation (the caller's own, through `in: "organization"`) reads other rows than the one
+  written, and is read as a list like any other. The check reads each comparison on its own: a grant that names the
+  role and compares it nowhere, or an `OR` with a branch that does not compare it, may write any list, as any grant
+  without a condition may write any value. Give every grant that names the role a bound in each branch.
+- Each governed field an update changes must be writable by a grant that covers the row both before and after the
+  update; each field on its own, so two changed fields may be written by two grants, and the rows in between are not
+  checked. With
+  `grant("staff", "update", "Membership", { in: "organization" })` beside the bounded grant that names the role, the
+  staff grant covers an update of anything else, never one that changes the role: that one must meet the bounded
+  grant. The same goes for every field governed for writing, and for a field a grant's `write.except` locks.
+
+The text operators (`contains`, `startsWith`, `endsWith`, `lt`,
+`gt`, `mode`) are no operators of a rule at all: the rules refuse them when they compile.
+
+A write through Aventara stores the list's form. A create or an update that sets a membership's role to anything else
+is refused with `A4002`: the role names, joined by single commas, none twice, with no whitespace and no capital ASCII
+letter, or `""` for no role. The order is free. SQLite's LIKE ignores the case of ASCII letters, so on SQLite a
+stored list OWNER,member would hold `owner` in a scope. Every update of a membership is checked on the row it leaves, so
+on a database without interactive transactions an update of a membership is refused. Better Auth's own API stores
+each role trimmed, so its lists read the same way; keep its role names lower case too, or SQLite's scopes find a role
+that differs only in case.
+
+A row stored some other way (by an older Better Auth, by hand, or with capitals through Better Auth's API) can read
+differently from Better Auth's own reading, which trims each role and drops the empty ones. ` owner` and `owner ,x`
+hold no `owner` here; `,owner` and `owner,,admin` hold it, but are not exactly `equals: ["owner"]` or
+`equals: ["admin", "owner"]`, and neither is `owner,owner`; a list with a capital letter, such as OWNER,x, holds the
+capitalised role, and on SQLite `owner` too in a scope. Rewrite such rows in the list's form before you rely on rules over them.
+
+The reading is Better Auth's table's: an engine of your own (`createAccessEngine`) and a generated client compare the
+column as one string, where `has` is `equals`. On any other string field, `has` is `equals` too. Better Auth's admin
+plugin keeps `user.role` as a list as well; Access does not read that column as one yet: compare it with whole
+values.
 
 ## The principal type
 

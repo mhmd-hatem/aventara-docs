@@ -78,39 +78,42 @@ A refused request is answered `403 A4002` by the framework. Every decision can g
 
 ## Status and requirements
 
-Access `1.0.0-rc.4` is a release candidate of 1.0. Its public API can still change before the stable release.
+Access `1.0.0-rc.9` is a release candidate of 1.0. Its public API can still change before the stable release.
 
 | | Version |
 |---|---|
-| `@aventara/access` | `1.0.0-rc.4` |
-| `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` | `1.0.0-rc.4`, beside it |
-| Aventara framework (`@aventara/core` and the packages that host it) | `1.0.0-rc.13` (tested). `1.0.0-rc.10` or later works. |
-| Better Auth | `~1.7.12` (1.7.12 or a later 1.7 patch; tested on 1.7.17, audited through 1.7.20) |
+| `@aventara/access` | `1.0.0-rc.9` |
+| `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` | `1.0.0-rc.9`, beside it (move the three together) |
+| Aventara framework (`@aventara/core` and the packages that host it) | `1.0.0-rc.22` or later (tested on `1.0.0-rc.22`). An earlier framework refuses Access 1.0.0-rc.9 before it listens. |
+| Better Auth | `~1.7.27` (1.7.27 or a later 1.7 patch; tested on 1.7.29) |
 | Node.js | `^22.23.4 \|\| >=24.22.1` |
 
-Access has no dependency on the framework. Its engine and its instance fit the framework's types by shape. [Installation](/docs/installation) has the full list.
+Access has no dependency on the framework, so your package manager will not move the framework for you: its engine and
+its instance fit the framework's types by shape. [Installation](/docs/installation) has the full list.
 
-## What changed in 1.0.0-rc.4
+## What changed in 1.0.0-rc.9
 
-Released beside `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` `1.0.0-rc.4`, and tested with
-`@aventara/core` `1.0.0-rc.13` and `better-auth` 1.7.17. It still works with `@aventara/core` `1.0.0-rc.10` or later
-and `better-auth` `~1.7.12`. [Upgrading](/docs/upgrading) has the steps from 1.0.0-rc.3; the package's `CHANGELOG.md`
-lists everything.
+Released beside `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` `1.0.0-rc.9`, and tested with
+`@aventara/core` `1.0.0-rc.22` and `better-auth` 1.7.29. It needs `@aventara/core` 1.0.0-rc.22 or later: move the
+framework, Access, the kiosk and onboarding together, in one deploy, then generate each frontend's client again.
+[Upgrading](/docs/upgrading) has the steps from every earlier release; the package's `CHANGELOG.md` lists everything.
 
-- New: a kiosk till that is a native app (a Capacitor or Cordova WebView, an Electron main process, a native HTTP
-  client) carries its PIN session in `Authorization: Bearer` and its device credential in a `kiosk-device` header
-  ([A till that is a native app](/docs/kiosk#a-till-that-is-a-native-app-headers)).
-- With `bearer({ requireSignature: true })` among Better Auth's plugins, on the `web` profile and without `audience`, a
-  signed session token in `Authorization: Bearer` makes the request its user's in the framework. Such a principal is
-  refused every question under origin `agent`.
-- A rule or a guardrail the engine cannot run is refused with an `AccessError` whose `code` is
-  `ACCESS_POLICIES_INVALID`, where it is compiled or loaded. It was a plain `Error` with no code.
-- `Access<BetterAuthOptions, typeof claims, Governed, Principal>` takes any `createAccess` instance: the fix for
-  `TS2883` under pnpm with `declaration: true`.
-- `access.client.verbs.me.call` no longer counts as a till's use of its session; a kiosk write SQLite refuses answers
-  `409 KIOSK_DEVICE_BUSY`; `avaccess verify --client` with a file it cannot check exits `2`.
-- Fixed: with the kiosk and the onboarding plugins together, a till's framework requests other than reads answered
-  `500` from about 15 seconds after each PIN switch.
+- The `$access` verbs are Access's declarations: the framework names only `can` and `me`, and `access.client.verbs`
+  declares every other verb as data ([The $access verbs](/docs/access-verbs)). The kiosk's verbs come from the kiosk
+  plugin's own declarations.
+- `signIn` works with Better Auth's `twoFactor()`: it resolves `{ twoFactorRedirect: true, twoFactorMethods }` for a
+  user with a second factor. Check `"twoFactorRedirect" in answer` before reading `user`.
+- `signOut` and `resetPassword` (and the kiosk's `lock`, `setPin` and `revokeDevice`) act only and resolve `undefined`.
+- New: `access.confirmPassword({ password, headers })` checks a signed-in user's password on the server, under Access's
+  rate limit and audit log. Access turns Better Auth's own `POST /verify-password` route off.
+- Access's facts are version 2 and it reads the kiosk's facts version 3: Access 1.0.0-rc.9 and the kiosk 1.0.0-rc.9
+  each refuse the other's 1.0.0-rc.8.
+
+Since 1.0.0-rc.4, also: the request state is `{ me, device }` beside the kiosk plugin; `access.state` takes `readOnly`,
+so a till's read-only framework calls do not keep its session from idling; `createAccess({ crossOrigin: true })` for
+Better Auth on another origin than the API; a membership's role is read as a list; `twoFactor()` sign-ins are audited
+at the second factor; and the kiosk gained a first run bound to the browser that started it, device recovery
+(`recoverDevices`), `canRevokeDevice`, `pinStatus` and an `idleTimeout` read per request ([Kiosk mode](/docs/kiosk)).
 
 ## Where to start
 

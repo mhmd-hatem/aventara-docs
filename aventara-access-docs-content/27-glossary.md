@@ -31,6 +31,9 @@ section: reference
 | Foreign Resource | A Resource another namespace owns. Rules may read it in conditions but not grant, deny or govern on it. |
 | Beacon | A random value one service writes to its own database to prove other services share that database. |
 | Kiosk | A shared device that staff switch on by PIN, with the kiosk plugin (`@aventara/better-auth-kiosk`). |
+| Device | The enrolled kiosk device a request comes from, `{ id, name }`, in the request state beside `me` (`{ me, device }`; `null` without the kiosk plugin). Access grants go to people only: what a device with no user may do is decided in your server code, keyed on the device's id. |
+| Verb | One of the generated client's `$access` calls. The framework names `can` and `me`; Access declares the others in `access.client.verbs`, and the kiosk plugin declares its own. |
+| Facts | What a Better Auth plugin publishes for the others to read, with a version (`plugin.$access` for Access, `$kiosk` for the kiosk). Access and the kiosk each refuse the other's facts of a version they do not read. |
 | Onboarding | The steps a user finishes before a session or token proves them, with the onboarding plugin (`@aventara/better-auth-onboarding`). |
 | Bridge | The organization bridge: it puts a member's role and organization into token claims. |
 | Hub | An app that runs Better Auth and is also the registry other services push to. |

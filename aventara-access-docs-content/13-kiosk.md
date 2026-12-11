@@ -1,6 +1,6 @@
 ---
 title: Kiosk mode
-description: "Shared tills with the kiosk plugin: enrolling, device enrollment codes, switching by PIN, locking, approvals, LAN without TLS, Expo apps, and moving from rc.2."
+description: "Shared tills with the kiosk plugin: a first run, enrolling, device enrollment codes, switching by PIN, locking, approvals, revoking and recovering devices, native tills, LAN without TLS and Expo apps."
 order: 13
 section: guides
 ---
@@ -86,22 +86,37 @@ export const access = createAccess({
 });
 ```
 
+Adding the kiosk adds tables and session columns. Right after you add it, and before the server starts, regenerate
+Better Auth's schema, push it and rebuild the Aventara model, in this order:
+
+```sh
+npx auth@~1.7.27 generate --config src/access.ts --yes   # the file that exports your createAccess instance
+npx prisma db push
+npm run aventara:prepare
+```
+
+On a database Better Auth migrates itself, `npx auth@~1.7.27 migrate --config src/access.ts --yes` replaces the first
+two ([Tables and codes](#tables-and-codes)).
+
 Before your server listens, start Better Auth with `await access.api.ok()`: the kiosk checks Better Auth's options
 then, and a refusal rejects it, so the server never serves a till it cannot protect ([below](#what-the-kiosk-refuses)).
 `serve()` and `avaccess serve` do this themselves.
 
 | Option | Takes | Default |
 |---|---|---|
-| `canEnrollDevice` | `({ user, session }) => boolean`, or a promise of it: who may enroll, list or revoke devices and device enrollment codes, asked with Better Auth's user and session rows of a fresh session opened with full credentials, and again for a code's issuer when a device redeems it (`session` is `undefined` then). Anything but `true` refuses. | required |
-| `idleTimeout` | Seconds without a request that may change something (any method but GET, HEAD or OPTIONS) after which a session on the device locks: whole seconds from 60 to 3600 | 300 |
+| `canEnrollDevice` | `({ user, session, action, device, request }) => boolean`, or a promise of it: who may enroll, list, revoke or recover devices and issue, list or revoke device enrollment codes, asked with Better Auth's user and session rows of a fresh session opened with full credentials, and again for a code's issuer when a device redeems it (`session` is `undefined` then). `action` names the call (`"revoke-device"`, `"recover-device"`, ...), `device` the device a revoke or a recovery names, `request` the request as Better Auth received it (`undefined` for your server's own call). Anything but `true` refuses. | required |
+| `canRevokeDevice` | `({ user, session, action, device, request }) => boolean`, or a promise of it: whether a call may revoke that device, or recover it ([below](#who-may-revoke-which-device)). Anything but `true` refuses; a hook that throws answers `500` and changes nothing. | none: every call `canEnrollDevice` passes may revoke |
+| `recoverDevices` | `true` turns `POST /kiosk/recover-device` on ([below](#recovering-a-till-revoked-for-a-reused-credential)) | `false`: the route answers `404 KIOSK_FEATURE_OFF`, from any session |
+| `idleTimeout` | Seconds without a request that may change something (any method but GET, HEAD or OPTIONS; through the framework under Aventara Access, a call the framework says only reads is never one, whatever its method) after which a session on the device locks: whole seconds from 60 to 3600, or a function `({ user, session }) => seconds` read on every request (one that answers outside 60 to 3600 refuses that request with `500 KIOSK_OPTIONS_INVALID` and ends no session, and so does every request from that till until its answer changes: lock, sign-out and the next PIN switch included) | 300 |
 | `insecureLan` | The private IPv4 ranges of a till network without TLS ([below](#a-till-network-without-tls)) | none |
 | `pinHasher` | `{ hash, verify, needsRehash? }`: how PINs are hashed, after they are keyed with a key derived from Better Auth's secret ([below](#pins)) | Better Auth's password hasher: under `createAccess`, argon2id at the `passwords` profile |
 | `schema` | Better Auth's plugin schema override: other table or column names ([below](#tables-and-codes)) | none |
 | `deviceEnrollmentCode` | `{ lifetime?, batch? }`: how long a device enrollment code is good (whole seconds from 60 to 900) and how many one call issues (1 to 10); `false` turns the code routes off ([below](#enrolling-a-device-with-a-code)) | `{ lifetime: 300, batch: 1 }` |
 | `canApprove` | `({ approver, requester, session, action, subject, device }) => boolean`, or a promise of it: who may approve what on a till ([below](#supervisor-approval)), asked with Better Auth's user rows of the approver and of the user whose session asks. Anything but `true` refuses. | none: `/kiosk/approve` answers `404` |
 | `approval` | `{ lifetime? }`: how long an approval may be consumed, whole seconds from 10 to 300 | `{ lifetime: 60 }` |
+| `bootstrap` | `{ lifetime? }`: how long the browser that started a first run may finish it ([below](#a-first-run-on-a-till)), whole seconds from 60 to 3600; `false` turns the bootstrap calls off (`404`) | `{ lifetime: 900 }` |
 
-`canEnrollDevice` and `canApprove` are the kiosk's own and get Better Auth's rows, never Access's principal: the kiosk
+`canEnrollDevice`, `canRevokeDevice` and `canApprove` are the kiosk's own and get Better Auth's rows, never Access's principal: the kiosk
 works without Access, where there is no `me`. When the role lives in a table of yours (an employee's role, beside Better
 Auth's user), make the callback async and look it up by the user's id, as `principal` does:
 
@@ -123,9 +138,10 @@ export const tills = (shopRoleOf: ShopRoleOf) =>
 	});
 ```
 
-Neither answer is cached: `canEnrollDevice` is asked on every enroll, list or revoke of devices, every issue, list or
-revoke of device enrollment codes, and once more for the issuer when a device redeems a code; `canApprove` on every
-approval whose PIN matched. A role you change is seen on the next call.
+No answer is cached: `canEnrollDevice` is asked on every enroll, list, revoke or recovery of devices, every issue, list
+or revoke of device enrollment codes, and once more for the issuer when a device redeems a code; `canRevokeDevice` on
+every call that would revoke a device; `canApprove` on every approval whose PIN matched. A role you change is seen on
+the next call.
 
 A value `kiosk()` cannot run with is refused when it is called, with `KIOSK_OPTIONS_INVALID` (on the error's `code`).
 `createAccess` refuses the kiosk under the `service` profile (`ACCESS_OPTIONS_INVALID`): a service hands no caller a
@@ -144,9 +160,13 @@ silences it):
 |---|---|
 | Better Auth's memory adapter (`memoryAdapter`, or no `database`, which Better Auth runs on it) | It enforces no unique index, and the PIN limits and single-use credentials rest on the kiosk tables' unique columns ([Tables and codes](#tables-and-codes)) |
 | Better Auth's cookie cache (`session.cookieCache`) | A locked or revoked session must end at once; the cookie would keep answering it |
-| `secondaryStorage` without `session.storeSessionInDatabase: true` | The kiosk finds a device's sessions in the database to end them |
+| `@aventara/access` whose facts (`plugin.$access`) the kiosk does not read: it reads version 2 (Access 1.0.0-rc.9); Access 1.0.0-rc.8 publishes version 1, and 1.0.0-rc.7 and earlier none | The two are released together; one moved alone would run half a fix. Install the matching releases |
+| `secondaryStorage` without `session.storeSessionInDatabase: true` (`null` is no secondary storage, as Better Auth reads it) | The kiosk finds a device's sessions in the database to end them |
+| `secondaryStorage` without `verification.storeInDatabase: true`, while the bootstrap is on | The bootstrap, and the mark every enrollment writes, live in the verification table, which Better Auth then keeps out of the database. Set it, or `bootstrap: false` |
+| `secondaryStorage` without `verification.storeInDatabase: true`, with `recoverDevices: true` | The devices recovery may bring back are remembered in the verification table, which Better Auth then keeps out of the database. Set it, or turn recovery off |
 | `bearer()` without `requireSignature: true`, or listed after `kiosk()` | Unsigned, it takes the raw session token Better Auth stores and lists as a credential; listed after, its `set-auth-token` would be set after the kiosk's last word on an `auth.api` call. Signed and listed before, it is a native till's session transport ([A till that is a native app](#a-till-that-is-a-native-app-headers)). A plugin under another id that sets `set-auth-token` (a renamed `bearer()`) has it stripped from every answer, unless `bearer()` itself is installed and the answer is a native till's header call that sets the same session cookie |
 | `multiSession()` | The browser would keep the session before a switch and switch back to it |
+| `twoFactor()` listed after `kiosk()` | A full sign-in clears the user's failed PINs once its session still stands after the hooks listed before the kiosk's; two-factor's, run later, would end the password step's session after that, so a password without the second factor would lift a PIN lockout. List it before |
 | Better Auth's own `jwt()` without `disableSettingJwtHeader: true`, where the kiosk runs without Access | It would hand page code a bound session's JWT on every `/get-session`. `GET /token` refuses a bound session |
 | `oneTimeToken({ setOttHeaderOnNewSession: true })` | It would hand page code a one-time token of every new session, a bound one's included |
 | `deviceAuthorization()`, and the OAuth provider's `oauthDeviceAuthorization()` | The device flow hands the device that showed a code a session of its own. Run it on another Better Auth instance |
@@ -166,31 +186,42 @@ listen, so they refuse to start the same way.
 
 ## The verbs and routes
 
-The routes sit under Better Auth's base path. `access.client.verbs` publishes a verb for each, after Better Auth's, when
-it finds the plugin in `betterAuth.plugins`, and the framework's `$access` takes them as optional verbs. Better Auth's
-client calls them through `kioskClient()` from `@aventara/better-auth-kiosk/client` (`authClient.kiosk.switchUser`).
+The routes sit under Better Auth's base path. The plugin declares five of them as `$access` verbs in its facts
+(`plugin.$kiosk.verbs`, facts version 3): for each, the endpoint it runs, its method, the JSON Schemas of its arguments
+and result, whether its answer hands a till new credentials (`handsCredentials`), and, for `lock` alone,
+`rateLimitExempt`. Access reads them when it finds the plugin in `betterAuth.plugins`, checks them, and publishes them
+in `access.client.verbs` after its own, so the framework's `$access` offers them. Better Auth's client calls the same
+routes through `kioskClient()` from `@aventara/better-auth-kiosk/client` (`authClient.kiosk.switchUser`).
 
 | Verb | Route | Arguments | Result | Who |
 |---|---|---|---|---|
 | `enrollDevice` | `POST /kiosk/enroll-device` | `name` | `device: { id, name }` | A fresh full-credential session `canEnrollDevice` allows |
-| `revokeDevice` | `POST /kiosk/revoke-device` | `deviceId` | `success` | The same |
-| `setPin` | `POST /kiosk/set-pin` | `pin` | `success` | A fresh full-credential session, for its own user |
+| `revokeDevice` | `POST /kiosk/revoke-device` | `deviceId` | none: it resolves nothing | The same |
+| `setPin` | `POST /kiosk/set-pin` | `pin` | none: it resolves nothing | A fresh full-credential session, for its own user |
 | `switchUser` | `POST /kiosk/switch-user` | `userId`, `pin` | `user: { id }` | An enrolled device |
-| `lock` | `POST /kiosk/lock` | none | `success` | An enrolled device |
+| `lock` | `POST /kiosk/lock` | none | none: it resolves nothing | An enrolled device |
+
+The route itself still answers Better Auth's body (`{ success: true }`); the `$access` verb resolves `undefined`, since
+the plugin declares no result for it. Access's server calls of the verbs with arguments are under its rate limit; a
+`call` of `lock` is not, and is sent no body and only the session, device, origin and fetch-metadata headers.
 
 `GET /kiosk/list-devices` answers a manager with `devices: [{ id, name, enrolledBy, enrolledAt, lastSwitchAt? }]`,
 never a credential. `POST /kiosk/change-pin` (`userId`, `pin`, `newPin`) replaces a PIN on an enrolled device
 ([below](#pins)), and `POST /kiosk/approve` (`userId`, `pin`, `action`, `subject?`) answers a supervisor's approval
-([below](#supervisor-approval)). They are routes only: call them from the device, or through `kioskClient()`
-(`authClient.kiosk.changePin`, `authClient.kiosk.approve`).
+([below](#supervisor-approval)). `POST /kiosk/recover-device` (`deviceId`) enrolls a till theft detection revoked anew
+under its id ([below](#recovering-a-till-revoked-for-a-reused-credential)), and `GET /kiosk/get-device` answers the
+device the request comes from, `device: { id, name }` or `null`, with no session needed. They are routes only: call
+them from the device, or through `kioskClient()` (`authClient.kiosk.changePin`, `authClient.kiosk.approve`,
+`authClient.kiosk.recoverDevice`, `authClient.kiosk.getDevice`).
 
 Call the verbs' routes from the device, or their `call` from your server. A `call` of `switchUser`, `lock` or
 `enrollDevice` sets the session cookie and the device's credential through your cookie plugin (`nextCookies()` in a
 Server Action). Without one, the browser keeps the credential the switch replaced, and the device's next switch is
 refused as a copy: call the route from the device instead. A till that is a native app
-([below](#a-till-that-is-a-native-app-headers)) always calls the routes itself: a `call` of `switchUser` or
-`enrollDevice` with its headers (`Authorization` or `kiosk-device`) is refused `400` before it runs, since its answer
-would hand the till new credentials in headers that a server's `call` does not pass on.
+([below](#a-till-that-is-a-native-app-headers)) always calls the routes itself: a `call` of a verb the plugin declares
+`handsCredentials` (`switchUser`, `enrollDevice`) with its headers (`Authorization` or `kiosk-device`) is refused `400`
+before it runs, since its answer would hand the till new credentials in headers that a server's `call` does not pass
+on.
 
 Without the plugin there is no PIN route: each answers `404`.
 
@@ -212,6 +243,9 @@ export const tills = () => kiosk.listDevices();
 /** Takes a till out of service, ending every session on it. */
 export const retireTill = (deviceId: string) => kiosk.revokeDevice(deviceId);
 
+/** The enrolled device a request comes from (a kitchen screen with no user, say), or `null`. */
+export const screenOf = (headers: Headers) => kiosk.deviceOf({ headers });
+
 /** Gives a member of staff with no password a PIN, which they replace at the till before it opens a session. */
 export const givePin = (userId: string, pin: string) => kiosk.setUserPin(userId, pin);
 
@@ -223,11 +257,14 @@ export const codeFor = (managerId: string, name: string) =>
 | Call | Does |
 |---|---|
 | `kioskOf(auth).listDevices()` | The enrolled devices, as `GET /kiosk/list-devices` answers them (dates as `Date`) |
-| `kioskOf(auth).revokeDevice(deviceId)` | Revokes a device, ending every session on it; `false` when there is none |
+| `kioskOf(auth).revokeDevice(deviceId)` | Revokes a device, ending every session on it, or voids the recovery of one revoked for `token-reuse`; `false` when there is neither. `canRevokeDevice` is not asked. Pass the id as the kiosk gave it: a recovery is found by its id as written |
+| `kioskOf(auth).deviceOf({ headers })` | The enrolled device whose current credential the request's headers bring, read as the routes read it, with no session needed; `null` for none, and for a device cookie on a request from a site Better Auth does not trust ([below](#which-device-sent-a-request)) |
 | `kioskOf(auth).setUserPin(userId, pin)` | Sets anyone's PIN, for staff who have no password, marked to be changed before it opens a session; `PIN_TOO_WEAK` or `USER_NOT_FOUND` when it cannot |
+| `kioskOf(auth).pinStatus([userId, …])` | Reads, for up to 500 users, whether each has a PIN: `[{ userId, hasPin, mustChange, updatedAt }]` in the order given (`updatedAt` is `null` with no PIN); never the hash |
 | `kioskOf(auth).issueDeviceEnrollmentCode({ issuedBy, name, count? })` | Issues `codes: [{ id, code, name, expiresAt }]` for a manager; `KIOSK_ENROLL_REFUSED` when `canEnrollDevice` does not pass for `issuedBy` |
 | `kioskOf(auth).listDeviceEnrollmentCodes()`, `revokeDeviceEnrollmentCode(codeId)` | The codes not redeemed yet (never a code itself); revoking answers `false` when there is no such code |
 | `kioskOf(auth).consumeApproval({ headers, approvalId, action, subject? })` | Consumes a supervisor's approval once ([below](#supervisor-approval)): `{ approverId, requesterId, deviceId }`, or `KIOSK_APPROVAL_INVALID` |
+| `kioskOf(auth).startBootstrap({ headers, userId })`, `checkBootstrap({ headers })`, `setBootstrapPin({ headers, pin })`, `finishBootstrap({ headers, name })` | A first run on a till, bound to the browser that started it ([below](#a-first-run-on-a-till)) |
 
 `kioskOf` takes the instance `createAccess` built, or a Better Auth instance with `kiosk()` in its plugins.
 
@@ -240,7 +277,7 @@ export const codeFor = (managerId: string, name: string) =>
   user.
 - **Enrolling** gives the device its credential: 32 random bytes in an HTTP-only cookie, kept 400 days, always
   `SameSite=Lax`. On an https base URL it is `__Host-better-auth.kiosk_device`. Enrolling ends the session that
-  enrolled it, so the device starts locked. Enrolling a device again revokes the old enrollment first.
+  enrolled it, so the device starts locked. Enrolling a device again revokes the old enrollment first. One browser profile is one device: the credential is a cookie, so a second window of the same profile shares it, and enrolling there replaces the first enrollment (use a separate browser profile for a second till).
 - **A switch** checks the device's credential, then the PIN. A right one ends every session on the device, and opens a
   new one for the user named, with that user's own claims. The device's credential is replaced in the same answer, so a
   copy of the old one is spent. The audit log records a `kiosk-switch`.
@@ -250,11 +287,130 @@ export const codeFor = (managerId: string, name: string) =>
   the till) and expire the cookie, at the path the admin plugin set it with. An admin impersonating on a browser of
   their own is not touched.
 - **Lock** ends the same sessions and keeps the device enrolled. A session idle for `idleTimeout` is ended on its next
-  request, as if locked. Only a request that may change something (any method but GET, HEAD or OPTIONS, through
-  Better Auth's routes or through the framework) counts as use: a page left open that keeps reading, such as Better
-  Auth's client polling `/get-session`, does not keep the session alive.
+  request, as if locked. Only a request that may change something counts as use: a page left open that keeps reading,
+  such as Better Auth's client polling `/get-session` or a screen polling finds, does not keep the session alive. On
+  Better Auth's routes, any method but GET, HEAD or OPTIONS is use. Through the framework, a call the framework says
+  only reads (a find, `find.count` included, a `POST /_all` of finds alone, or `POST /_access/can`; the host passes
+  it to `access.state` as `readOnly: true`) is never use, whatever its method; a write, a `POST /_all` holding any
+  write, a transaction and a call the framework does not place are. A caller cannot make its own request a read. A
+  read in a Next.js Server Component or Server Action counts as use: Next's host passes no `readOnly` there, so poll
+  from the client through the route for a screen that must still lock. With a framework release that does not pass
+  `readOnly` (1.0.0-rc.18 and older), a find without a cache stage (a `POST`) counts as use: give the Resources a till
+  polls a cache stage (`cache({ for: "user", maxAge: 0 })`) so their finds go as `GET`.
 - **Revoking** a device ends every session on it at once. Nothing is pushed to the till: it learns on its next
-  request, which finds no session, and its next switch is refused `KIOSK_DEVICE_NOT_ENROLLED`.
+  request, which finds no session, and its next switch is refused `KIOSK_DEVICE_NOT_ENROLLED`. A locked till asks
+  `GET /kiosk/get-device` whether it is still enrolled: `null` once it is revoked. It needs no session and counts as
+  no use.
+
+### Who may revoke which device
+
+`canEnrollDevice` says who manages devices at all; it is told the call (`action`), the device a revoke names
+(`device`), and the request. `canRevokeDevice({ user, session, action, device, request })` says which device a call may
+revoke. It is asked after `canEnrollDevice` passed, on `POST /kiosk/revoke-device`, on `POST /kiosk/recover-device`
+(with the revoked device: the recovering browser takes its identity), and wherever enrolling a browser replaces the
+device it already is (a password enrollment, a redeemed code, where `user` is the code's issuer and `session` is
+`undefined`, or a recovery). Key it on `device.id`, never on `device.name`: a manager names devices, and two can share
+a name. Anything but `true` refuses with `KIOSK_ENROLL_REFUSED` and leaves the device
+as it is; a hook that throws answers `500` and changes nothing.
+
+A password session opened on an enrolled device is bound to it (`session.kioskDeviceId`), so "the Master till is
+revoked only from the Master, and recovered only on it" reads:
+
+```ts
+// src/access.kiosk-master.ts
+import { kiosk } from "@aventara/better-auth-kiosk";
+
+/**
+ * The Master till's device id, as your app keeps it: `undefined` only when there is no Master.
+ * A lookup that fails throws (the hook then answers 500 and changes nothing).
+ */
+type MasterOf = () => Promise<string | undefined>;
+
+/**
+ * Whether a request comes from the Master machine: a client certificate your server or your own
+ * proxy verified (mTLS), never a header the client sets. Without such a check, `async () => false`.
+ */
+type FromMasterMachine = (request: Request | undefined) => Promise<boolean>;
+
+/**
+ * Managers enroll tills; the Master is revoked only from a session on the Master itself, and
+ * recovered only on the Master machine.
+ */
+export const tills = (masterOf: MasterOf, fromMasterMachine: FromMasterMachine) =>
+	kiosk({
+		canEnrollDevice: ({ user }) => user.role === "manager",
+		canRevokeDevice: async ({ action, session, device, request }) =>
+			device.id !== (await masterOf()) ||
+			(action === "recover" ? await fromMasterMachine(request) : session?.kioskDeviceId === device.id),
+	});
+```
+
+Your server's `kioskOf(auth).revokeDevice` is never refused, and neither is the revocation a replaced credential brings.
+A header on `request` is what the client sent unless your own proxy writes it: decide on the session's device, never on
+a header a till could set.
+
+`action` is `"recover"` on `POST /kiosk/recover-device` (with `recoverDevices: true`; off by default) and `"revoke"` on every other call. The manager's recovering session is not bound to the revoked device, and recovery hands the device's identity to whichever browser asks (anyone who once held a copy of the Master's credential can cause the `token-reuse` revocation), so the hook above recovers the Master only when `fromMasterMachine` says the request comes from the Master machine. Write it on a client certificate the Master machine presents and your server or your own proxy verifies (mTLS). An address check (the Master's fixed LAN IP, as your proxy sees it) is only as strong as the LAN: an insider who once copied the Master's cookie can replay it to cause the `token-reuse` revocation, then take the Master's address (a static IP, ARP spoofing) while the Master is off, and recover it. Never a header the client sets: whoever passes becomes the Master. An app without such a check passes `async () => false`: recovering the Master stays refused (`403 KIOSK_ENROLL_REFUSED`); after a `token-reuse` revocation of the Master, enroll the Master machine anew on that machine, move the Master role to the new id through your app's own owner-only step (as you named the Master first), and call `kioskOf(auth).revokeDevice` with the old device id to remove the leftover recovery record. Other tills recover as before.
+
+Beside Access, a framework rule can read the same fact from the request state: `ctx.$state.device?.id === master`
+with `ctx.$state.me` set is a session signed in on the Master, never an identity from elsewhere sent with a copy of the
+Master's credential ([Which device sent a request](#which-device-sent-a-request)).
+
+`masterOf()` answers `undefined` only when your app has no Master: a lookup that fails must throw (a hook that throws answers `500` and changes nothing, so it fails closed). Map a missing row deliberately: a `findUnique` answers `null`, and a hook that compares against `null` or `undefined` lets every device, the Master included, be revoked from anywhere and recovered.
+
+### Recovering a till revoked for a reused credential
+
+Every switch replaces the device's credential in its answer, and a credential the device replaced, brought back after
+30 seconds, revokes the device (`kiosk-device` `token-reuse`). A browser till that loses the switch's answer (a power
+cut before the browser wrote its cookie store to disk; Chromium writes it every 30 seconds) comes back with that
+credential and is revoked, as a thief's copy would be: nothing on the server tells the two apart, and the kiosk never
+lets either pass.
+
+With `kiosk({ recoverDevices: true })` (off by default: the route answers `404 KIOSK_FEATURE_OFF` from any session, a till's own PIN session too, and nothing is remembered), a manager
+recovers the till in one step instead of enrolling a new device: they sign in with their password on the till, and it calls `POST /kiosk/recover-device` with the device's id (`authClient.kiosk.recoverDevice({ deviceId })`).
+The till is enrolled anew under the same id and name with a new credential, the manager's session ends as after an
+enrollment, and the audit log records `kiosk-device` `recovered` with the manager. Whatever your app keeps against the
+device id still holds.
+
+- Recovery hands the device's identity to the browser that recovers it: its id, and whatever your app keeps against
+  it (the Master's role, `ctx.$state.device.id`). Anyone who once held a copy of the device's credential can bring it
+  back after a switch and cause the `token-reuse` revocation. So recovery asks `canEnrollDevice` (`action:
+  "recover-device"`) and `canRevokeDevice` with the revoked device: refuse there whatever your app would not let revoke
+  that device (`canRevokeDevice` gets `action: "recover"`). The Master pattern above refuses the Master's recovery unless your server-verified `fromMasterMachine` says the request comes from the Master machine ([above](#who-may-revoke-which-device)).
+- Only a device revoked for `token-reuse` in the last 30 days is recovered, and once. A device a manager revoked, one
+  recovered already, or one whose id a manager revoked after the `token-reuse` revocation (route or
+  `kioskOf(auth).revokeDevice`: that voids the recovery), answers `404 KIOSK_DEVICE_NOT_FOUND`: enroll it anew.
+- Every credential of the revoked enrollment stays dead, a thief's copy included. The recovered till's next replaced
+  credential revokes it again.
+- Turning `recoverDevices` off forgets nothing remembered while it was on: such a device stays remembered for the rest
+  of its 30 days and is recovered if the option is turned on again inside them (`canRevokeDevice` is still asked). To
+  forget one, revoke its id with `kioskOf(auth).revokeDevice(id)`.
+- A manager's revocation (`POST /kiosk/revoke-device`, `kioskOf(auth).revokeDevice(id)`) leaves the device not enrolled and not recoverable, whatever theft detection or a recovery of the same device does at the same moment. It answers `200` (`true`) whenever the id names the device or a revoked device the kiosk remembers, in any state: theft detection caught between removing the device and remembering it included. `404 KIOSK_DEVICE_NOT_FOUND` (`false`) means nothing under the id was left to revoke. Only a server that stops in the middle of a recovery can leave the device listed, with a credential no browser holds: revoke it again. A recovery that finds the record already voided changes nothing on the recovering browser. A server that stops, or a database that fails and keeps the record from being given back, after a recovery took the record and before it wrote the device leaves the record taken until its 30 days end or a manager revokes the id: the till is still listed as recoverable, `recover-device` answers `404`, and the till is enrolled anew (it fails safe). Two theft detections of one device at once remember it once, and a theft detection never revokes the device a recovery enrolled after it. Pass the id as the kiosk gave it (from `listDevices`, an event or an enrollment's answer): once theft detection removed the device, an id written another way (a uuid in capitals) finds nothing remembered, and the call answers `false`.
+
+### Which device sent a request
+
+A screen with no user (a kitchen display) is an enrolled device with no session. `kioskOf(auth).deviceOf({ headers })`
+answers the enrolled device whose current credential the request brings: the device cookie, or a native till's
+`kiosk-device` header beside signed `bearer()`, under the routes' own rules. It answers `null` for none, for a cookie
+beside the header, for the credential the last switch replaced within its 30 seconds, and for a device cookie on a
+request whose `Origin` Better Auth does not trust (or, with no `Origin`, whose `Sec-Fetch-Site` is not `same-origin` or
+`none`). A credential the device replaced revokes it, as on every route. Beside Access, the request state carries the
+same device as `device` ([With Access](#with-access)).
+
+`me` beside `device` means this user's session on this till. Access hands the plugin the caller it verified for the
+request (`$kiosk.deviceOf(headers, context, caller)`), and the plugin holds it to the rule its own routes hold a request
+to: a session is kept beside a device's credential only when it is bound to that device, the credential is the
+device's current one, and the session is not idle. Any other identity sent with a till's credential is nobody there
+(`me: null`): a session opened elsewhere (as a cookie or a signed bearer), a `jwt()` token, an OAuth access token
+(an agent's, or one addressed to the service), an API key's session. The state, Access's `GET /me` and the `me` verb
+answer alike. `device` is set only when the credential is the device's current one and, for a cookie, comes from a site Better Auth trusts (`null` for a retired credential, a cross-site cookie, or a cookie beside the `kiosk-device` header). A session caller is ended, as Better Auth's own `/get-session` ends it (`kiosk-lock`
+`device-mismatch` in the audit log); a token or an API key's session is dropped with nothing ended. So a rule may key on `me` beside `device`, for example "a manager
+signed in on the Master".
+
+The credential is a bearer secret: only a switch replaces it. A copy of the cookie (a saved browser state loaded into a
+second browser) is the same device until the next switch, and on a screen nobody switches, until the device is revoked.
+Decide what a device alone may do in your server code, only what that screen needs, keyed on `device.id`: Access
+grants go to people (principals) only, so no Access rule decides for a device with no user, and an `anyone` grant
+would open the rows to every anonymous caller. Never read a device id from a request's body or a header of your own.
 
 ## Enrolling a device with a code
 
@@ -291,6 +447,102 @@ A tablet can be enrolled without a manager's password typed on it, as a POS enro
   `KIOSK_DEVICE_ENROLLMENT_CODE_INVALID`: list the devices and revoke the extra one.
 - **No code from a PIN session.**
 - **On a till network without TLS** the code crosses the network in the clear, as PINs do.
+
+## A first run on a till
+
+A shop's first run can take several calls before anyone has a password on the till: your server makes the owner's
+account with no password and an invite they claim on their own device ([Onboarding](/docs/onboarding)), then the
+till sets the owner's PIN and takes the first device's enrollment code. None of those calls has a session. The
+kiosk's bootstrap binds them to the browser that made the first one, so a rogue browser on the shop's network cannot
+finish the setup, whoever calls first.
+
+```ts
+// src/first-run.routes.ts
+import { kioskOf } from "@aventara/better-auth-kiosk";
+import { access } from "./access.kiosk.js";
+
+const kiosk = kioskOf(access);
+
+/** A JSON answer that carries the cookie lines the kiosk handed over. */
+const answer = (body: unknown, cookies: Headers) => {
+	const headers = new Headers({ "content-type": "application/json" });
+	for (const line of cookies.getSetCookie()) {
+		headers.append("set-cookie", line);
+	}
+	return new Response(JSON.stringify(body), { headers });
+};
+
+/** The first setup call, once your code has made the owner's account (`userId`). */
+export const startFirstRun = async (request: Request, userId: string) => {
+	const { headers, expiresAt } = await kiosk.startBootstrap({
+		headers: request.headers,
+		userId,
+	});
+	return answer({ expiresAt }, headers);
+};
+
+/** The till's call, from the browser that started: the owner's PIN, then the till's code. */
+export const finishFirstRun = async (request: Request, pin: string) => {
+	await kiosk.setBootstrapPin({ headers: request.headers, pin });
+	const { code, headers } = await kiosk.finishBootstrap({
+		headers: request.headers,
+		name: "Master till",
+	});
+	return answer({ code: code.code }, headers);
+};
+```
+
+1. **Start.** Your first setup call makes the owner's account and calls `startBootstrap` with the browser's request
+   headers; send the answer's `headers` (one `Set-Cookie`) back. The browser gets a one-time token, `avk_bootstrap_` and
+   256 random bits, in an HTTP-only, `SameSite=Strict` cookie at `/` with no `Domain` (on https
+   `__Host-better-auth.kiosk_bootstrap`, `Secure`), good for `bootstrap.lifetime` (15 minutes by default). Only its
+   SHA-256 is stored, as a row of Better Auth's verification table written through its database adapter: no
+   migration, and Access keeps that table sealed.
+2. **The PIN.** From the same browser, `setBootstrapPin` sets the owner's own PIN (not one to change first).
+3. **The code.** From the same browser, `finishBootstrap` issues one device enrollment code for the owner and spends
+   the token; its `headers` expire the cookie. The till redeems the code at `/kiosk/redeem-device-enrollment-code`.
+
+- **Another browser is refused**: no token, a token a later start replaced, a spent or expired one, anything else:
+  `401 KIOSK_BOOTSTRAP_INVALID`, one answer for all, nothing spent. The token is compared in constant time.
+- **One at a time.** One browser holds the bootstrap at most. A start from the browser that holds it replaces its
+  token, for the same user only; from another browser, or for another user, it answers `409
+  KIOSK_BOOTSTRAP_IN_PROGRESS` until that one's time is up.
+- **Not for an account with a way in.** A start for a user with a PIN or any sign-in already answers `403
+  KIOSK_BOOTSTRAP_CLOSED`, unless the browser holds that user's bootstrap. An account with neither can be started
+  again once the earlier bootstrap's time is up: the plugin cannot tell who calls, so do it only from a call gated like
+  your first setup call. The account is not made again.
+- **A restart renews the time.** A start from the browser that holds the bootstrap gives it a new token, good for
+  `bootstrap.lifetime` counted from that start, so the time is no hard cap: for one, compare with the time of your own
+  first start. `checkBootstrap` answers `null` alike for a first run that is over, no token, a replaced token and an
+  expired one: to tell "expired" apart, keep the `expiresAt` that `startBootstrap` answered.
+- **Once.** Of any number of finishes with one token at once, one issues a code.
+- **Over for good.** Once a first run finished or any device was enrolled in any way, every call answers `403
+  KIOSK_BOOTSTRAP_CLOSED`, and revoking every device does not open it again: a till replaced later is enrolled as a
+  manager enrolls one. Start it only from a call you trust as the shop's first-run browser: your first setup call,
+  right after your code made the owner's account; again from a browser `checkBootstrap` says holds it; or, once its
+  time is up, again from a call gated like the first.
+- **The owner must pass `canEnrollDevice`** at each step, asked as for your server's own
+  `issueDeviceEnrollmentCode` (`action: "issue-device-enrollment-code"`, `session` and `request` undefined), and again
+  at the redemption (`action: "redeem-device-enrollment-code"`, with the till's request).
+- **From the app's own pages.** A request a browser marks as another site's (`Sec-Fetch-Site: cross-site`,
+  `Origin: null`, an `Origin` outside the base URL's and `trustedOrigins`) answers `403 INVALID_ORIGIN`. A
+  `trustedOrigins` function is read once, when Better Auth starts, with no request.
+- **A restart keeps it**, and the time is the server's, never the browser's.
+- **A browser that lost the cookie** cannot finish: your app may start it again as above, or the owner claims their
+  invite, signs in on the till with their
+  password and enrolls it as a manager does.
+- Never inside a transaction: inside `runWithTransaction` (or a `before` database hook, which runs in the write's
+  transaction) every bootstrap call throws `KIOSK_OPTIONS_INVALID` before it reads or writes; an `after` hook runs once
+  the write is committed. An enrollment whose first-run mark cannot be written is refused (`500
+  KIOSK_OPTIONS_INVALID`), before a redeemed code is taken. On Kysely's or Drizzle's MySQL (a `timestamp` column) the
+  mark's time never passes 2038-01-18: set `bootstrap: false` there by then. The kiosk reads that from the adapter's
+  options: a Kysely `dialect` without `type`, an adapter of your own or a Prisma `@db.Timestamp` gets no cap, so check
+  the column there.
+- With `secondaryStorage`, set `verification.storeInDatabase: true` (or `bootstrap: false`): the bootstrap and the
+  mark every enrollment writes live in the verification table, and the plugin refuses to start without it. With
+  `recoverDevices: true` it needs that setting whatever `bootstrap` is: the devices it may recover are remembered there.
+- `bootstrap: false` turns it off (`404 KIOSK_FEATURE_OFF`). Under `insecureLan` the cookie is no `__Host-` cookie: another service on the
+  server's address can set one of its name in front of it, which only stops the first run.
 
 The audit log gets the device's `kiosk-device` (`enrolled`, by the issuer), and each code issued, redeemed, revoked or
 refused (`enrollment-code-issued`, `-redeemed`, `-revoked`, `-refused`), by its id, never with the code
@@ -383,7 +635,7 @@ A PIN given with `kioskOf(auth).setUserPin` is marked to be changed. At the swit
 `403 KIOSK_PIN_CHANGE_REQUIRED` and opens no session; the till calls `POST /kiosk/change-pin` with the user's id, that
 PIN and a new one, and the user switches with the new one. Only someone who typed the right PIN learns that it must
 change, and wrong PINs there count against the limits below. A user changes their own PIN on a till the same way, from
-their own PIN session there.
+their own PIN session there. A switch refused with `KIOSK_PIN_CHANGE_REQUIRED` or `ONBOARDING_REQUIRED` leaves the previous user's session open on the till: the refused switch ends nothing. Lock the till (`POST /kiosk/lock`) when the refused user should not find it.
 
 What protects a PIN:
 
@@ -395,7 +647,11 @@ What protects a PIN:
 The counts are kept in the database before the PIN is checked, so parallel guesses cannot all pass one reading. They
 are kept for any user id, whether it holds a PIN or names no user, and a user id with no PIN costs the same hash
 check as one with a PIN, so no answer tells who holds a PIN. An admin's impersonation is not a full sign-in: it clears
-nothing.
+nothing. With `twoFactor()`, the password alone is not one either: the counts are cleared once the second factor is
+given and the session stands. List `twoFactor()` before `kiosk()` in `plugins`; the kiosk refuses it after. The
+refusal knows `twoFactor()` by its id only, and the rule is general: put any plugin whose after hook ends a sign-in's
+session (another MFA plugin, say) before `kiosk()`. One listed after it that makes a session and then deletes it still
+clears the user's failed PINs.
 
 ## How a session is bound to its device
 
@@ -578,7 +834,11 @@ Put `bearer({ requireSignature: true })` in `plugins` before `kiosk()`. The kios
 a credential) and `bearer()` listed after `kiosk()` (its `set-auth-token` would be set after the kiosk's last word on a
 call of `auth.api`). With the onboarding plugin, list `onboarding()` first, then `bearer()`, then `kiosk()`.
 
-```ts nest
+With Aventara Access's `audience` on, a native till's signed session bearer reads as nobody on framework routes (the
+request state then takes only the OAuth provider's access token addressed to the service), so the policies refuse its
+calls except on public resources. A browser or Expo till on cookies is not affected.
+
+```ts
 // src/auth.native-till.ts
 import { kiosk } from "@aventara/better-auth-kiosk";
 import { betterAuth } from "better-auth";
@@ -616,7 +876,7 @@ wait. Answer both from one `enableCors`, in place of the scaffold's in `src/main
 ([Hosts](/docs/hosts)): a second `enableCors` adds a second CORS middleware, which answers every preflight before the
 other is reached. The native origins are the ones `trustedOrigins` lists.
 
-```ts nest
+```ts
 // src/till.cors.ts
 import type { IncomingMessage } from "node:http";
 import type { INestApplication } from "@nestjs/common";
@@ -709,7 +969,7 @@ A bound session sent without `kiosk-device` is ended, as a copied cookie is.
 Attach both headers at send time, to the till's own server only, and keep what answers hand back. Store
 `set-kiosk-device` first: a switch whose rotated credential is lost revokes the till on its next call.
 
-```ts nest
+```ts
 // src/till.client.ts
 import { kioskClient } from "@aventara/better-auth-kiosk/client";
 import { createAuthClient } from "better-auth/client";
@@ -786,9 +1046,14 @@ export const signOutTill = async () => {
 
 - **No cookie jar.** A client that stores the session's `Set-Cookie` (CapacitorHttp with its cookies on, an Electron
   session) sends it back beside `kiosk-device` and gets `400 KIOSK_DEVICE_CREDENTIAL_CONFLICT`; the answer expires the
-  cookies, so the next call works, but every switch costs one failed call. Turn the jar off.
+  cookies, so the next call on a Better Auth route works, but every switch costs one failed call. On a framework route
+  Access reads the conflict as nobody's, and the answer's cookie-expiry headers never reach the client, so the jar keeps
+  its cookies and every call stays refused until it is cleared. Turn the jar off.
 - **Retry once on `409 KIOSK_DEVICE_BUSY`.** A call sent while a switch rotates the credential is refused that way,
-  inside Access's state too (the framework call fails rather than reading nobody). Serialize calls around a switch.
+  inside Access's state too, where `@aventara/core` 1.0.0-rc.16 and later answer it `409 A2013` (concurrent modification, nothing changed),
+  and earlier versions `500 A3000`. Retry it the same way. A call that races a switch can also be read as nobody's
+  (it fails closed: the switch ended the session it carried, or replaced the credential past what the call brought),
+  and it never runs as anyone else. Serialize calls around a switch.
 - **Never replay stored headers.** An offline queue that keeps a request's headers, or a vault restored from a backup,
   sends a retired credential later, and that revokes the till. Attach the headers at send time, and exclude the vault
   from backups.
@@ -831,11 +1096,19 @@ Access imports nothing of the plugin. It finds it in `betterAuth.plugins` (or Be
   `set-auth-jwt`), and its token verifiers take none issued in one. An agent is authorized from a manager's own
   browser, off the till.
 - **The `service` profile** refuses the plugin (`ACCESS_OPTIONS_INVALID`): a service hands no caller a session, and a
-  kiosk is made of them. Facts of a version this Access does not read are refused with `ACCESS_KIOSK_UNSUPPORTED`:
-  install the matching releases.
-- **The framework's `$access` verbs** (`switchUser`, `lock`, `setPin`, `enrollDevice`, `revokeDevice`) keep working at
-  the same routes. Device enrollment codes and approvals are called through `kioskClient()`.
+  kiosk is made of them. Facts of a version this Access does not read are refused with `ACCESS_KIOSK_UNSUPPORTED`
+  (Access 1.0.0-rc.9 reads version 3, the kiosk's 1.0.0-rc.9): install the matching releases. The other way, the
+  plugin reads Access's facts (`$access`, version 2 from Access 1.0.0-rc.9) and refuses to start
+  (`KIOSK_OPTIONS_INVALID`) beside an Access whose facts it does not read, Access 1.0.0-rc.8 and earlier included.
+- **The framework's `$access` verbs** (`switchUser`, `lock`, `setPin`, `enrollDevice`, `revokeDevice`) are the
+  plugin's own declarations, at the same routes. Access refuses a declaration it cannot check, or a result naming a
+  credential, with `ACCESS_KIOSK_UNSUPPORTED`, and one that takes a name or route of its own verbs with
+  `ACCESS_PLUGIN_DUPLICATE`. Device enrollment codes and approvals are called through `kioskClient()`.
 - **`GET /me`** is within a PIN session's reach.
+- **The request state** carries `device`: the enrolled device whose current credential the request brings (`{ id,
+  name }`), with or without a session, else `null` ([Which device sent a request](#which-device-sent-a-request)). A
+  stage reads it as `ctx.$state.device`; `ctx.$state.me` is `null` on a screen with no user. `me` beside `device` is
+  the user's session on that device: an identity from elsewhere beside a till's credential is nobody.
 - **The audit log** records the kiosk's events with `audit` on: `kiosk-switch`, `kiosk-lock`, `kiosk-device`,
   `kiosk-pin`, a wrong PIN as a `sign-in-failed`, and the device enrollment codes' and approvals' events
   ([The audit log](/docs/audit-log)). With `audit: true` the table gains nullable columns for them.
@@ -945,7 +1218,7 @@ of both packages list every change. Four fixes are reasons to move:
 
 The kiosk's tables are `kioskDevice`, `kioskPin`, `kioskLockout`, `kioskRetiredSecret` and
 `kioskDeviceEnrollmentCode`, and Better Auth's `session` gains `kioskDeviceId`, `kioskSeenAt` and `kioskPin`.
-`npx auth@~1.7.12 generate --yes` writes them, with the unique indexes that enforce the PIN limits and the single-use
+`npx auth@~1.7.27 generate --yes` writes them, with the unique indexes that enforce the PIN limits and the single-use
 credentials (`kioskLockout.key`, `kioskPin.userId`, each `secretHash`). Tables made by hand must have those indexes
 too: Better Auth's schema check compares tables and columns, not indexes, and without them a held device takes
 unlimited PIN tries. Under Access they stay closed to every request, and a credential's, a
@@ -962,7 +1235,7 @@ status at `error.status` (`"CONFLICT"` for `KIOSK_APPROVAL_INVALID`) and `error.
 `code` of its own. Test for it with Better Auth's `isAPIError` (`better-auth/api`). `KIOSK_OPTIONS_INVALID` is the
 one exception: `kiosk()` and `kioskOf` throw it as an `Error` whose `code` is on the error itself.
 
-```ts nest
+```ts
 // src/approval.refusal.ts
 import { isAPIError } from "better-auth/api";
 
@@ -977,25 +1250,29 @@ export const isApprovalRefused = (error: unknown): boolean =>
 | `INVALID_USER_OR_PIN` | 401 | A wrong PIN, a user with none, or no such user (`400` for a PIN that is not 6 to 12 digits) |
 | `KIOSK_PIN_LOCKED` | 429 | The user's backoff on this device, or the device's limit; `X-Retry-After` says when |
 | `KIOSK_PIN_DISABLED` | 403 | 100 wrong PINs in a row for this user on this device |
-| `KIOSK_DEVICE_CREDENTIAL_CONFLICT` | 400 | A `kiosk-device` header beside a kiosk cookie: both cookies are expired with the answer ([A till that is a native app](#a-till-that-is-a-native-app-headers)) |
-| `KIOSK_DEVICE_BUSY` | 409 | Two switches on one device at once, or a request or sign-in with the credential the last switch replaced within 30 seconds; or a kiosk write SQLite refused because another connection's transaction held the file ("database is locked"), on a route or in a `kioskOf(auth)` call |
+| `KIOSK_DEVICE_CREDENTIAL_CONFLICT` | 400 | A `kiosk-device` header beside a kiosk cookie: both cookies are expired with the answer ([A till that is a native app](#a-till-that-is-a-native-app-headers)); on a framework route Access reads it as nobody's (the policies refuse it) and the expiry headers do not reach the client |
+| `KIOSK_DEVICE_BUSY` | 409 | Two switches on one device at once, or a request or sign-in with the credential the last switch replaced within 30 seconds; or a kiosk write SQLite refused because another connection's transaction held the file ("database is locked"), on a route or in a `kioskOf(auth)` call; on a framework route the same refusal answers `409 A2013` from `@aventara/core` 1.0.0-rc.16 (`500 A3000` before) |
 | `KIOSK_FULL_CREDENTIAL_REQUIRED`, `SESSION_NOT_FRESH` | 403 | Enrolling, listing, revoking, issuing a device enrollment code or setting a PIN from a session an admin impersonates, or a session older than `freshAge` (a PIN session gets `KIOSK_SESSION_NOT_ALLOWED` there: those routes are out of its reach) |
 | `KIOSK_DEVICE_ENROLLMENT_CODE_INVALID` | 401 | A device enrollment code that is unknown, used, revoked or expired, or whose issuer `canEnrollDevice` no longer allows |
-| `KIOSK_ENROLL_REFUSED` | 403 | `canEnrollDevice` did not answer `true` |
+| `KIOSK_ENROLL_REFUSED` | 403 | `canEnrollDevice` did not answer `true`, or `canRevokeDevice` did not for the device the call would revoke |
 | `KIOSK_PIN_CHANGE_REQUIRED` | 403 | The right PIN at a switch, given with `setUserPin`: replace it at `/kiosk/change-pin` |
 | `UNAUTHORIZED` | 401 | `/kiosk/change-pin` for one's own PIN without one's own PIN session on the device; `/kiosk/approve` without a session bound to the device |
 | `EMAIL_NOT_VERIFIED` | 403 | Under `requireEmailVerification`, a switch to, or an approval by, a user whose email is not verified |
 | `KIOSK_APPROVAL_REFUSED` | 403 | An approval asked from a session an admin impersonates, by the session's own user, by a user banned or not done with onboarding, or one `canApprove` did not answer `true` for |
 | `KIOSK_APPROVAL_INVALID` | 409 | `consumeApproval` of an approval that is used, expired, never given, or given for another session, action or subject |
 | `KIOSK_SESSION_NOT_ALLOWED` | 403 | A PIN session on a route it does not reach, a bound session asking for a token or managing OAuth clients or consents, a sign-in on a till that would resume an authorization request, or passkey registration or `trustDevice` from an enrolled device |
-| `KIOSK_DEVICE_NOT_FOUND` | 404 | Revoking a device that is not enrolled |
-| `USER_NOT_FOUND` | 404 | `kioskOf(auth).setUserPin`, or `issueDeviceEnrollmentCode`'s `issuedBy`, for no such user |
+| `KIOSK_DEVICE_NOT_FOUND` | 404 | Revoking a device that is not enrolled; recovering one not revoked for `token-reuse` in the last 30 days, or recovered already |
+| `USER_NOT_FOUND` | 404 | `kioskOf(auth).setUserPin`, `issueDeviceEnrollmentCode`'s `issuedBy` or `startBootstrap`'s `userId`, for no such user |
+| `KIOSK_BOOTSTRAP_INVALID` | 401 | `setBootstrapPin` or `finishBootstrap` from a browser that holds no first run still good ([A first run on a till](#a-first-run-on-a-till)) |
+| `KIOSK_BOOTSTRAP_IN_PROGRESS` | 409 | `startBootstrap` from a browser that does not hold another browser's bootstrap still good |
+| `KIOSK_BOOTSTRAP_CLOSED` | 403 | A bootstrap call once a first run finished or any device was enrolled; a start for a user with a PIN or a sign-in |
+| `INVALID_ORIGIN` | 403 | A bootstrap call from a request a browser marks as another site's |
 | `KIOSK_OPTIONS_INVALID` | thrown, or `500` | `kiosk()`'s options, or Better Auth's options beside it, would break a device-bound session (`500` on every request when another plugin's `init` added the option) |
 | `PIN_TOO_WEAK` | 400 | A PIN that is not 6 to 12 digits, or one a guesser tries first |
 | `INVALID_BODY` | 400 | A body that is not a JSON object of the route's fields, a field out of its bounds, or a control character in a name, an `action` or a `subject` |
 
 The plugin's own codes are listed on `kiosk(...).$ERROR_CODES`. `SESSION_NOT_FRESH`, `EMAIL_NOT_VERIFIED`,
-`USER_NOT_FOUND` and `FAILED_TO_CREATE_SESSION` are Better Auth's, listed in its `BASE_ERROR_CODES`. A refusal of the
+`USER_NOT_FOUND`, `FAILED_TO_CREATE_SESSION` and `INVALID_ORIGIN` are Better Auth's, listed in its `BASE_ERROR_CODES`. A refusal of the
 onboarding plugin's (`ONBOARDING_REQUIRED`, `ONBOARDING_BLOCKED`) passes through a PIN switch unchanged
 ([Onboarding](/docs/onboarding)), and the device is left as it was, even after a right PIN: its credential is not
 rotated, and the session of whoever was on it before stays (the refused switch ends nothing, as any switch refused

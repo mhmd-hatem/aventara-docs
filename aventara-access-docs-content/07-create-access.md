@@ -62,7 +62,7 @@ export default access;
 ## With the framework: `access` replaces `policy` and the host's `state`
 
 The instance is the framework's `access` option ([Hosts](/docs/hosts)). It brings the policy engine and each
-request's state, `{ me }`. So the framework's configuration has no `policy`, and the host has no `state` option. Either
+request's state, `{ me, device }`. So the framework's configuration has no `policy`, and the host has no `state` option. Either
 one beside `access` stops the app at startup:
 
 | Beside `access` | Refused by | Message |
@@ -110,6 +110,7 @@ set) accept each other's tokens. Give each app its own origin, or its own databa
 | `passwords` | `{ argon2id, legacyScrypt? }` ([Passwords](/docs/passwords)) | `"owasp-minimum"` |
 | `mcp` | `{ resource, openRegistration? }` ([Agents over MCP](/docs/agents-mcp)) | none |
 | `audience` | This service's URL, for tokens addressed to it alone ([One audience per service](/docs/agents-mcp#one-audience-per-service)) | none |
+| `crossOrigin` | `true` when Better Auth's routes are on another origin than the API's: `access.client.url` keeps Better Auth's absolute URL ([Access on the API's own origin](/docs/hosts#access-on-the-apis-own-origin)) | `false` |
 
 An option `createAccess` does not take, or a block it cannot read, is refused with `ACCESS_OPTIONS_INVALID` and a
 sentence that says what it takes.
@@ -119,6 +120,8 @@ sentence that says what it takes.
 Each declared claim is read from the user's field of the same name. That field needs `input: false`, as `role` and
 `banned` have above. A field without it is one the user sets themselves, at sign-up or with `/update-user`.
 `createAccess` refuses such a field (`ACCESS_OPTIONS_INVALID`), for fields a plugin adds too.
+
+Better Auth answers a sign-up that sends an `input: false` field by whether the field has a `defaultValue`: with one, the value sent is dropped without a word and the default is stored; without one, the sign-up fails `400 FIELD_NOT_ALLOWED`. Either way the user cannot set the claim.
 
 - To read a claim from somewhere else (a field your server alone writes, a table of your own, the session), return
   it from `policies.claimsOf`. The check above runs only without `claimsOf`: with it, read no claim from a field the
@@ -149,6 +152,7 @@ Each declared claim is read from the user's field of the same name. That field n
   authId: sub } })`). Access does not cache its answer. It runs once on every request whose cookie or token proves
   someone, and never for an anonymous one, so a query in it is one more query per request. If you cache it, key the
   cache by `sub` and keep its life short: a role you change reaches `me` only when the cache lets it go.
+- A throw from `principal` (or `claimsOf`) reaches the framework as a throw from `state`, and `@aventara/core` 1.0.0-rc.16 reads one whose numeric `status` or `statusCode` is 401, 403 or 409 as a refusal: `401 A4000`, `403 A4001` or `409 A2013` (concurrent modification, retry), with core's own message and nothing of your error, not reported, and the request runs no operation. Any other throw is `500 A3000` (before 1.0.0-rc.16 a 409 was too). Catch an error from your own tables or an upstream service inside `principal`, so its status is not taken for the caller's.
 - Return a new object for each user (one cached per user is fine). An object `principal` already returned for another
   user is refused with `ACCESS_OPTIONS_INVALID`: the audit log names the user each principal stands for. Only the
   object `principal` returns is checked; a `Map`, `Date` or other object inside it is not. `me` is a frozen copy of
@@ -181,7 +185,7 @@ that defines one of `jwt()`'s endpoints. Every other Better Auth plugin passes t
 | `access.options` | The options Better Auth runs with: your block plus the installed plugins. Your block's plain data (its plain objects and arrays) is a frozen copy taken when `createAccess` ran, so changing it in your block afterwards does not reach Better Auth. Plugin objects, functions and class instances (the adapter, a database client or pool) are kept as you gave them and not frozen |
 | `access.$Infer` | Types only: `Session`, `Me` (the principal) and `Claims` |
 | `access.policy` | The policy engine. It is built on first read. |
-| `access.state({ headers })` | The request's state, `{ readonly me }`. `me` is a copy of the plain data `principal` returned (its plain objects and arrays, all the way down), frozen, and the state holds it read-only, so no code that runs during the request can replace or change the principal the policy decides for. A class instance, `Map`, `Set`, `Date`, typed array or getter is kept as you returned it and is not frozen: return plain data for the fields the rules read. Your own objects are never frozen. Under an OAuth access token, return a plain object: a `Map` or `Set` principal is not supported there, and a class instance loses its `#private` fields |
+| `access.state({ headers })` | The request's state, `{ readonly me, readonly device }`. `device` is the enrolled kiosk device the request comes from (`{ id, name }`), beside the kiosk plugin, with or without a session; else `null` ([Kiosk mode](/docs/kiosk#which-device-sent-a-request)). `me` beside it is the user's session on that device: an identity from elsewhere (a session opened elsewhere, a token, an API key's session) sent with a till's credential is `null`; a session caller is ended, a token or an API key's session dropped with nothing ended. `device` is set only when the credential is the device's current one and, for a cookie, comes from a site Better Auth trusts (`null` for a retired credential, a cross-site cookie, or a cookie beside the `kiosk-device` header). `me` is a copy of the plain data `principal` returned (its plain objects and arrays, all the way down), frozen, and the state holds it read-only, so no code that runs during the request can replace or change the principal the policy decides for. A class instance, `Map`, `Set`, `Date`, typed array or getter is kept as you returned it and is not frozen: return plain data for the fields the rules read. Your own objects are never frozen. Under an OAuth access token, return a plain object: a `Map` or `Set` principal is not supported there, and a class instance loses its `#private` fields. The host passes `readOnly: true` for a request the framework decoded as reads alone: beside the kiosk plugin, that request is never a till's use of its session, whatever its method |
 | `access.registry` | The registry's operator API, with `registry: { enabled: true }` only |
 | `access.client` | Where Access is mounted and the `$access` verbs it serves ([The `$access` verbs](/docs/access-verbs)) |
 | `access.mcp` | The framework's `mcp.authorization`, with `mcp` only ([Agents over MCP](/docs/agents-mcp)) |
@@ -206,6 +210,117 @@ request comes from a site Better Auth trusts (its `Origin`, or `Sec-Fetch-Site`)
 
 A token is not revoked. One issued before a sign-out keeps verifying until it expires, for at most `tokenTtl` (15
 minutes by default). A service that must see a sign-out at once reads the session instead.
+
+Install the API-key plugin with `@better-auth/core`, both at the `better-auth` version the app has (`npm ls
+better-auth`), as for the OAuth provider:
+
+```sh
+v=$(npm ls better-auth --depth=0 --json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).dependencies["better-auth"].version')
+npm install --save-exact "@better-auth/core@$v" "@better-auth/api-key@$v"
+```
+
+Without `@better-auth/core` named, npm can put a newer `@better-auth/core` (1.7.30 beside `better-auth` 1.7.29) beside
+the copy `better-auth` keeps, and `apiKey()` or `oauthProvider()` in `plugins` then fails to compile (`TS2322`).
+
+An API key can mint a token. With `@better-auth/api-key` and `enableSessionForAPIKeys`, `GET /api/auth/token`
+answers a request that carries only a key, as it answers a session. This is Better Auth's own behaviour (its `jwt()`
+plugin, which Access carries), and earlier releases of Access had it too. The token is the key's owner until it
+expires, for at most `tokenTtl` (15 minutes by default), even after the key is disabled or deleted, and requests made
+with it do not count against the key's rate limit. When that matters:
+
+- Set `policies.tokenTtl` short (300 seconds is the least it takes).
+- Leave out `jwt()` where keys alone should mint no token. Under Access this is not open to you: `createAccess` and
+  `aventaraAccess()` install `jwt()` themselves, as it is how Access issues tokens. Use the hook below instead.
+- Refuse `/token` to a key in a Better Auth `after` hook. It reads no key: `GET /token` keeps its token only for the
+  session the request's own session cookie names, so a key mints none from any header, `authorization` or
+  `customAPIKeyGetter` the plugin reads it from, while a session (a cookie, or a `bearer()` token) still gets its own:
+
+```ts
+// src/api-key-token.hook.ts
+import { APIError, createAuthMiddleware } from "better-auth/api";
+
+/** Only a session cookie mints a token, never an API key: put it in `betterAuth.hooks.after`. */
+export const keyMintsNoToken = createAuthMiddleware(async (ctx) => {
+	const session = ctx.context.session;
+	if (ctx.path !== "/token" || session === null) {
+		return;
+	}
+	const cookie = await ctx.getSignedCookie(
+		ctx.context.authCookies.sessionToken.name,
+		ctx.context.secret,
+	);
+	if (session.session.token !== cookie) {
+		throw new APIError("FORBIDDEN", {
+			message: "An API key cannot mint a token.",
+		});
+	}
+});
+```
+
+Then `hooks: { after: keyMintsNoToken }` in the `betterAuth` block (with `aventaraAccess()`, in your own
+`betterAuth({...})`). A key sent to `/token` is answered `403`.
+
+With Better Auth's OAuth provider ([Agents over MCP](/docs/agents-mcp)), a key can also record its owner's consent to a client. A
+request that carries only a key can accept an authorization request (`POST /api/auth/oauth2/consent`, what the consent
+page sends) or widen a consent (`POST /api/auth/oauth2/update-consent`), and the consent is stored as the user's. The
+key gets no token from it: the code exchange refuses the key's session. But the user's own authorization request for
+that client then skips the consent page and goes straight back to the client with a code. So someone with a leaked key
+and a client of their own can approve that client in the user's name, and an authorization link the signed-in user
+later follows hands the code to that client's redirect URI. Getting such a client takes no open registration: a
+`cimd()` client is a metadata document anyone can host, and with the provider's dynamic registration on
+(`allowDynamicClientRegistration`), a key is a signed-in user, so it can register an OAuth client itself (`POST
+/api/auth/oauth2/register`) with `mcp.openRegistration` off. With the provider's defaults that route answers `403` to
+a key and a session alike. Any app with the OAuth
+provider and API-key sessions needs the hook below, whatever its registration settings. This is Better Auth's own
+behaviour, and earlier releases of Access had it too.
+
+Refuse the two consent routes to a key in a Better Auth `before` hook. They then record a consent only for a request
+with a session cookie and no key. The hook asks the API-key plugin itself whether the request carries a key, so it
+finds one from any source the plugin reads (a header, `authorization` or a `customAPIKeyGetter`): the plugin builds
+the key's session in a `before` hook of its own, which runs after yours. An `after` hook cannot do this, as the
+consent is stored before it runs.
+
+```ts
+// src/api-key-consent.hook.ts
+import type { HookEndpointContext } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+
+/** The OAuth provider's routes that record or widen a user's consent to a client. */
+const consentRoutes = new Set(["/oauth2/consent", "/oauth2/update-consent"]);
+
+/** Only a session cookie records an OAuth consent, never an API key: put it in `betterAuth.hooks.before`. */
+export const keyRecordsNoConsent = createAuthMiddleware(async (ctx) => {
+	if (!consentRoutes.has(ctx.path)) {
+		return;
+	}
+	const cookie = await ctx.getSignedCookie(
+		ctx.context.authCookies.sessionToken.name,
+		ctx.context.secret,
+	);
+	// The API-key plugin's own test for a key in this request, from any source it reads one.
+	const carriesKey = ctx.context.options.plugins?.some(
+		(plugin) =>
+			plugin.id === "api-key" &&
+			plugin.hooks?.before?.some((hook) =>
+				hook.matcher(ctx as HookEndpointContext),
+			),
+	);
+	if (!cookie || carriesKey) {
+		throw new APIError("FORBIDDEN", {
+			message: "Only a session cookie can record an OAuth consent.",
+		});
+	}
+});
+```
+
+Wired beside the token hook, in the `betterAuth` block (with `aventaraAccess()`, in your own `betterAuth({...})`):
+`hooks: { before: keyRecordsNoConsent, after: keyMintsNoToken }`. A key sent to either consent route is answered
+`403`, alone or beside any cookie (its owner's or another user's), and so is a request with no session cookie. A
+`bearer()` session is refused too (`bearer()` sets the cookie in its own `before` hook, after yours), so the user's
+consent page must send the session cookie; a consent page that sends only a bearer token stops working.
+
+A key is its owner on Better Auth's routes too, so a key alone can also create more keys (`/api-key/create`):
+when a key leaks, revoke all of its owner's keys, not only that one.
 
 A session cookie set to `sameSite: "none"` is refused with `ACCESS_OPTIONS_INVALID` unless `trustedOrigins` names the
 origins your app is served from.
@@ -273,7 +388,7 @@ job, a PIN-switched owner on a till, a change in your own tables) cannot call `r
 plugin of your own can hold the context Better Auth gives its `init`, and your server ends the sessions through it,
 with no request:
 
-```ts nest
+```ts
 // src/session-ender.plugin.ts
 import type { AuthContext, BetterAuthPlugin } from "better-auth";
 
@@ -375,7 +490,7 @@ the plugin's routes.
 ## Better Auth's tables
 
 Better Auth's tables go into your schema the way Better Auth's docs say. With Prisma,
-`npx auth@~1.7.12 generate --config src/access.ts --yes` writes Better Auth's models (and Access's own tables, when `audit` or
+`npx auth@~1.7.27 generate --config src/access.ts --yes` writes Better Auth's models (and Access's own tables, when `audit` or
 `registry` is on) into `prisma/schema.prisma`. It reads the module's default export. Then migrate with Prisma and run
 `aventara:prepare` again. Its first run may print a Babel note that an identifier such as `AvComputedFields` "is not
 declared in Babel's scope tracker": a type the discovery artifact re-exports, and harmless.
@@ -469,7 +584,9 @@ export const access = createAccess({
 export default access;
 ```
 
-Better Auth's CLI reads the module's default export: `npx auth@~1.7.12 generate --config src/access.sqlite.ts --yes`
+The later samples import `{ access }` from `./access.js`: copy this file to `src/access.ts` (or point the imports at
+this name), and add the kiosk and onboarding plugins to its `betterAuth.plugins`. Better Auth's CLI reads the module's
+default export: `npx auth@~1.7.27 generate --config src/access.sqlite.ts --yes`
 writes Better Auth's models into `prisma/schema.prisma`, and Prisma makes the tables (`npx prisma db push`, or
 `npx prisma migrate dev`).
 
@@ -530,7 +647,7 @@ export default access;
 ```
 
 On a file of its own, which nothing else reads (no framework Resource on Better Auth's tables), Better Auth's
-migration makes the tables instead: `npx auth@~1.7.12 migrate --config src/access.sqlite-builtin.ts --yes`. Keep one
+migration makes the tables instead: `npx auth@~1.7.27 migrate --config src/access.sqlite-builtin.ts --yes`. Keep one
 owner per file, Prisma or Better Auth's migration, never both.
 
 ### Give Better Auth a connection of its own
