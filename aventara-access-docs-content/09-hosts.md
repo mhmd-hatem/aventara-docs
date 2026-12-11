@@ -57,6 +57,9 @@ export const aventaraConfig = {
   first, as `avclient generate` does, so a database client that reads `DATABASE_URL` at import finds it.
 - Next.js evaluates `access.ts` once per bundle, so one process can hold several Access instances. Each reads Better
   Auth's key set from your database once.
+- The route file puts Better Auth on the app's own origin, under `/api/auth`, so `access.client.url` is `/api/auth`
+  and the same-origin client the build writes (`aventara-build --client`) takes it: a fixed `BETTER_AUTH_URL` works,
+  and one build serves `localhost` and a LAN address alike ([Access on the API's own origin](#access-on-the-apis-own-origin)).
 
 ## NestJS
 
@@ -264,6 +267,34 @@ and the host has no `state` option: either one beside it is refused at startup.
 A host of its own passes `ctx.$state.me` to the policy as it is, by reference: a copy (a spread, `structuredClone`)
 loses the marks Access puts on the principal (an OAuth access token's grant, a session bearer's), and the policy would
 then answer the copy as the user's own principal under every origin.
+
+## Access on the API's own origin
+
+Each host above mounts Better Auth's routes on the API's own origin, under Better Auth's base path (`/api/auth`). That
+is the setup Access expects by default. `access.client.url`, which the framework compiles into the client contract,
+is then the base path alone, never the address: the generated client sends `$access` sign-ins to that path on the
+origin of the API it calls (the Next.js same-origin client, to the page's own origin). The client contract and its hash
+are the same at `localhost:3000`, at a LAN address and at the public one, so one web build works at all of them. A
+fixed `BETTER_AUTH_URL` (or `baseURL`) is fine; it does not need to be a dynamic `baseURL`.
+
+Better Auth on another origin than the API (an auth server of its own) is `crossOrigin: true` in `createAccess`'s
+options, beside `betterAuth` (whose `baseURL` is that origin, `https://auth.example.com`) and `policies`:
+
+- `access.client.url` is then Better Auth's absolute URL (`https://auth.example.com/api/auth`), and the client contract
+  names that origin: its hash changes when the origin does.
+- `avclient generate` takes that URL when its origin is the entrypoint's own or is listed in `accessOrigins`, and the
+  Next.js same-origin client (`aventara-build --client`) refuses it: that client sends sign-ins to its own origin only.
+- `crossOrigin: true` needs a fixed `baseURL` (or `BETTER_AUTH_URL`). A dynamic `baseURL` follows each request's host,
+  so it names no origin, and `createAccess` refuses the pair with `ACCESS_OPTIONS_INVALID`.
+
+Without `crossOrigin`, an auth server on another origin is a misconfiguration that fails closed: the client sends
+sign-ins to the API's own origin under the path, where no Better Auth answers, and no credential goes to any other
+origin.
+
+A base path of `/` (Better Auth at the root of its origin) has no path to name, and the framework takes no bare `/`:
+`access.client.url` stays Better Auth's absolute base URL, and the client contract names the address. With a dynamic
+`baseURL` it is `/`, and `createFramework` refuses it (`access.client.url`). Give Better Auth a base path such as
+`/api/auth` for one client at every address.
 
 ## Standalone
 
@@ -505,8 +536,10 @@ the refusal. What a request needs instead depends on who sends it:
   issues. With Better Auth's `bearer({ requireSignature: true })` among the plugins, a signed session token (the
   `set-auth-token` a sign-in answers) is a bearer token too: Access reads its session through Better Auth with every
   cookie stripped, so the bearer alone decides. A different session cookie beside it makes the request nobody's;
-  other cookies are ignored. It is not read under `audience` or the `service` profile, and the policy refuses its
-  principal on the MCP endpoint (origin `agent`, rule `mcp-audience`). A kiosk till that is a native app works this
+  other cookies are ignored. A signed session token is not read under `audience` or the `service` profile, and the
+  policy refuses its principal on the MCP endpoint (origin `agent`, rule `mcp-audience`). A `kiosk-device` header
+  beside a kiosk cookie, which the kiosk refuses as `400 KIOSK_DEVICE_CREDENTIAL_CONFLICT`, is nobody's too, whether
+  the session came in the bearer or the cookie. A kiosk till that is a native app works this
   way ([A till that is a native app](/docs/kiosk#a-till-that-is-a-native-app-headers)); its server answers CORS with
   every header the till sends allowed (`authorization`, `kiosk-device`, `content-type` and the generated client's
   `aventara-protocol-version`, `aventara-contract-hash` and `aventara-request-id`) and `set-auth-token` and

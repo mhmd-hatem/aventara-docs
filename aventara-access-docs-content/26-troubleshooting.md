@@ -14,11 +14,19 @@ Access fails closed and early. Most problems show up as an `AccessError` when th
 ### The wrong Better Auth version
 
 ```text
-Aventara Access: createAccess runs on better-auth ~1.7.12, which is not installed: npm install better-auth@~1.7.12
-Aventara Access: createAccess runs on better-auth ~1.7.12 (1.7.12 or a later 1.7 patch), and this app has better-auth 1.8.0: npm install better-auth@~1.7.12
+Aventara Access: createAccess runs on better-auth ~1.7.27, which is not installed: npm install --save-exact better-auth@1.7.27
+Aventara Access: createAccess runs on better-auth ~1.7.27 (1.7.27 or a later 1.7 patch), and this app has better-auth 1.8.0: npm install --save-exact better-auth@1.7.27
 ```
 
-Code `ACCESS_BETTER_AUTH_VERSION`. Install Better Auth in the range: `npm install --save-exact better-auth@~1.7.12`. Under `mcp` or `audience` the OAuth provider and `cimd()` must be in the same range: `npm install @better-auth/oauth-provider@~1.7.12 @better-auth/cimd@~1.7.12`. A prerelease is refused too.
+Code `ACCESS_BETTER_AUTH_VERSION`. Install Better Auth in the range: `npm install --save-exact better-auth@1.7.29` (the release Access is tested with; 1.7.27 or any later 1.7 patch runs). Under `mcp` or `audience` the OAuth provider and `cimd()` must be in the same range: install them, with `@better-auth/core`, at your `better-auth` version ([Installation](/docs/installation#packages-and-when-you-need-them)). A prerelease is refused too.
+
+### The framework refuses Access before it listens
+
+The framework's configuration check refuses `access.client.verbs.signOut.result` with `CONFIG_INVALID_TYPE`. Access 1.0.0-rc.9 needs `@aventara/core` 1.0.0-rc.22 or later, whose `$access` verb table is open; an earlier framework refuses it at startup, and its types do not take it. Access declares no `@aventara/*` dependency, so your package manager does not move the framework for you. Move `@aventara/core` and the packages that host it to 1.0.0-rc.22 with Access, in one deploy ([Upgrading](/docs/upgrading)).
+
+### Access and the kiosk refuse each other
+
+Code `ACCESS_KIOSK_UNSUPPORTED` (from Access) or `KIOSK_OPTIONS_INVALID` (from the kiosk). Access 1.0.0-rc.9 reads the kiosk's facts version 3 and refuses kiosk 1.0.0-rc.8; the kiosk 1.0.0-rc.9 refuses Access 1.0.0-rc.8. Move `@aventara/access`, `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` to the same release together. If only the kiosk moved, move Access forward, not the kiosk back.
 
 ### Node.js cannot load Better Auth
 
@@ -34,7 +42,7 @@ Run on a supported Node.js ([Installation](/docs/installation#requirements)).
 Aventara Access: Access issues its tokens with a fixed issuer and audience, the app's base URL, and Better Auth has none: set ... (or `BETTER_AUTH_URL`), or give a dynamic `baseURL` its `fallback`.
 ```
 
-Code `ACCESS_OPTIONS_INVALID`. Set `baseURL` in the `betterAuth` block or `BETTER_AUTH_URL` in the environment ([The base URL](/docs/create-access#the-base-url)). Commands that load `src/access.ts` (`npx auth@~1.7.12 generate --yes`, and on Next.js the build) need the variable too, so set it in the environment they run in.
+Code `ACCESS_OPTIONS_INVALID`. Set `baseURL` in the `betterAuth` block or `BETTER_AUTH_URL` in the environment ([The base URL](/docs/create-access#the-base-url)). Commands that load `src/access.ts` (`npx auth@~1.7.27 generate --yes`, and on Next.js the build) need the variable too, so set it in the environment they run in.
 
 ### Argon2 on Node.js 22
 
@@ -58,7 +66,11 @@ Code `ACCESS_CLAIMS_UNDECLARED`. A rule, a guardrail or a token uses a claim `po
 
 ### A plugin duplicates one Access installs
 
-Code `ACCESS_PLUGIN_DUPLICATE`. `createAccess` installs `jwt()` and the Access plugin itself. Remove them from `betterAuth.plugins`. With the Better Auth plugin, call `aventaraAccess()` once per `betterAuth({...})` and do not add `jwt()` beside it. A plugin with its own `/me` endpoint, (kiosk) anything under `/kiosk/`, or (registry on) a registry route is refused too.
+Code `ACCESS_PLUGIN_DUPLICATE`. `createAccess` installs `jwt()` and the Access plugin itself. Remove them from `betterAuth.plugins`. With the Better Auth plugin, call `aventaraAccess()` once per `betterAuth({...})` and do not add `jwt()` beside it. A plugin with its own `/me` endpoint, (registry on) a registry route, a plugin verb named like one of Access's own (`signIn`, `signUp`, `signOut`, `resetPassword`, `me`) or `can` (compared without case) or at one of their routes, and, under `createAccess`, a plugin endpoint named `verifyPassword` are refused too.
+
+### Better Auth refuses to start: twoFactor() or onboarding() after aventaraAccess()
+
+Code `ACCESS_OPTIONS_INVALID`. With `aventaraAccess()` and `audit`, list it after `twoFactor()` and `onboarding()` in Better Auth's `plugins`, so a sign-in is recorded only once its second factor is given. `createAccess` puts its plugin last itself.
 
 ### Two users share one principal object
 
@@ -70,7 +82,7 @@ Code `ACCESS_OPTIONS_INVALID`. Without `prismaAdapter`, nothing ties a table to 
 
 ### A table `resources` opens is missing
 
-Code `ACCESS_RESOURCE_MISSING`. Add the Better Auth plugin that owns the table, or run `npx auth@~1.7.12 generate --yes`, migrate, and run `aventara:prepare` again so the rules' schema has it. The organization bridge needs `organization()` in `plugins`.
+Code `ACCESS_RESOURCE_MISSING`. Add the Better Auth plugin that owns the table, or run `npx auth@~1.7.27 generate --yes`, migrate, and run `aventara:prepare` again so the rules' schema has it. The organization bridge needs `organization()` in `plugins`.
 
 ### AVENTARA_PREBUILT_STALE on Next.js
 
@@ -96,7 +108,7 @@ Harmless. It comes from a type the discovery artifact re-exports, and the schema
 
 ### Better Auth refuses to start: the audit table is missing
 
-With `audit: true`, run `npx auth@~1.7.12 generate --yes` and migrate, then `aventara:prepare` ([The audit log](/docs/audit-log#the-table)).
+With `audit: true`, run `npx auth@~1.7.27 generate --yes` and migrate, then `aventara:prepare` ([The audit log](/docs/audit-log#the-table)).
 
 ### A rule on User is refused
 
@@ -137,6 +149,18 @@ A column with a case- or accent-insensitive collation can match rows `can` would
 ### 403 MISSING_OR_NULL_ORIGIN or INVALID_ORIGIN
 
 Better Auth's origin check. A request that carries a cookie needs an `Origin` header that matches Better Auth's base URL or one of its `trustedOrigins` ([Hosts](/docs/hosts#sign-up-and-sign-in)).
+
+### POST /verify-password answers 404
+
+Access turns Better Auth's own `POST /verify-password` route off, under `createAccess` and `aventaraAccess()`: it took password guesses outside Access's rate limit and audit log. Check a signed-in user's password from your server with `access.confirmPassword({ password, headers })` (or, under `aventaraAccess()`, `auth.api.verifyPassword`) ([Confirming a password on the server](/docs/access-verbs#confirming-a-password-on-the-server)).
+
+### signIn resolves no user
+
+The user has a second factor: with Better Auth's `twoFactor()`, `$access.signIn` resolves `{ twoFactorRedirect: true, twoFactorMethods }` instead of `{ redirect, url?, user }`. Check `"twoFactorRedirect" in answer`, ask for the code and send it to two-factor's own route ([The $access verbs](/docs/access-verbs)). `signOut` and `resetPassword` resolve `undefined` by design.
+
+### A2005 after upgrading
+
+The client contract changed (Access 1.0.0-rc.9's verb declarations, or, since 1.0.0-rc.7, `access.client.url` being Better Auth's base path), so a client generated before is stale. Run each frontend's `avclient:generate` again, and `aventara-build` again if you ship prebuilt Contracts.
 
 ### 400 PASSWORD_TOO_LONG
 
@@ -219,11 +243,11 @@ Await `access.policy.checkBeacons(beacon, beaconPins, environment)` before the s
 
 ### avaccess serve exits 1 listing missing tables
 
-Without `--migrate`, a database Better Auth migrates itself is checked first. Run `avaccess serve --migrate` once, or `npx auth@~1.7.12 migrate`.
+Without `--migrate`, a database Better Auth migrates itself is checked first. Run `avaccess serve --migrate` once, or `npx auth@~1.7.27 migrate`.
 
 ### --migrate exits 2
 
-The database is behind an ORM's adapter (Prisma, Drizzle). Run `npx auth@~1.7.12 generate --yes`, then the ORM's migration. `--migrate` refuses it.
+The database is behind an ORM's adapter (Prisma, Drizzle). Run `npx auth@~1.7.27 generate --yes`, then the ORM's migration. `--migrate` refuses it.
 
 ### 413 from the server
 
@@ -237,7 +261,7 @@ Under `mcp` the issuer must be https, or `http://127.0.0.1` or `http://[::1]`. `
 
 ### The OAuth provider cannot register its resource
 
-Better Auth's OAuth provider (1.7.12 to 1.7.20) cannot register its resource on Better Auth's Prisma adapter. Run Better Auth on a `pg` `Pool`. The tables can still live in your Prisma schema ([Agents over MCP](/docs/agents-mcp#better-auth-on-prismas-adapter)).
+Better Auth's OAuth provider (checked on 1.7.20 and 1.7.27) cannot register its resource on Better Auth's Prisma adapter. Run Better Auth on a `pg` `Pool`. The tables can still live in your Prisma schema ([Agents over MCP](/docs/agents-mcp#better-auth-on-prismas-adapter)).
 
 ### An authorization request is refused 400 invalid_request
 
@@ -256,6 +280,10 @@ A `call` of `switchUser`, `lock` or `enrollDevice` from a Server Action must set
 ### KIOSK_DEVICE_BUSY
 
 Two requests changed the device's credential at once, or a request brought the credential the last switch replaced within 30 seconds. Try again.
+
+### A kiosk route answers 404 KIOSK_FEATURE_OFF
+
+An option turns that route off: `recoverDevices` (off by default) for `POST /kiosk/recover-device`, `canApprove` (none by default) for `/kiosk/approve`, `deviceEnrollmentCode: false` for the code routes, `bootstrap: false` for the first-run calls ([Kiosk mode](/docs/kiosk)).
 
 ### The kiosk refuses a configuration
 

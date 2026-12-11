@@ -15,15 +15,23 @@ filled in their profile, or waited for an admin's approval. It is a Better Auth 
 
 ```sh
 npm install --save-exact @aventara/better-auth-onboarding@rc
-# The samples below also use pg, and the passkey step Better Auth's passkey plugin. Install it, and
-# @better-auth/core, at the better-auth version the app has (npm ls better-auth): each @better-auth/* release needs
-# the better-auth and core of its own version or later, and npm would otherwise add a newer core beside
-# better-auth's own, whose types do not match.
-v=$(npm ls better-auth --depth=0 --json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).dependencies["better-auth"].version')
-npm install --save-exact pg "@better-auth/core@$v" "@better-auth/passkey@$v"
 ```
 
-It runs on `better-auth` `~1.7.12`, the range Access runs on, and the `@better-auth/utils` Better Auth brings (a peer,
+That is all most apps need. Two more installs are optional, for the samples that use them: `pg`, when Better Auth runs
+on a `pg` Pool, and the passkey step's Better Auth plugin, `@better-auth/passkey`, with `@better-auth/core`, at the
+`better-auth` version the app has (`npm ls better-auth`): each `@better-auth/*` release needs the `better-auth` and core
+of its own version or later, and npm would otherwise add a newer core beside better-auth's own, whose types do not
+match.
+
+```sh
+# Optional: only for a passkey step.
+v=$(npm ls better-auth --depth=0 --json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).dependencies["better-auth"].version')
+npm install --save-exact "@better-auth/core@$v" "@better-auth/passkey@$v"
+# Optional: only where Better Auth runs on a pg Pool.
+npm install --save-exact pg
+```
+
+It runs on `better-auth` `~1.7.27`, the range Access runs on, and the `@better-auth/utils` Better Auth brings (a peer,
 `^0.5.0`: the two-factor step checks codes with its TOTP).
 
 1. A user signs in, signs up or redeems an invite. If a step is open, Better Auth's answer is `403 ONBOARDING_REQUIRED`
@@ -173,8 +181,23 @@ export const sendMail = async (to: string, url: string): Promise<void> => {
 };
 ```
 
-Access imports nothing of the plugin. It finds it in `betterAuth.plugins` (or beside `aventaraAccess()`, before or
-after it: the order does not matter) by its id, `aventara-onboarding`, and reads its facts.
+Adding the plugin adds three tables. Right after you add it, and before the server starts, regenerate Better Auth's
+schema, push it and rebuild the Aventara model, in this order:
+
+```sh
+npx auth@~1.7.27 generate --config src/access.ts --yes   # the file that exports your createAccess instance
+npx prisma db push
+npm run aventara:prepare
+```
+
+On a database Better Auth migrates itself, `npx auth@~1.7.27 migrate --config src/access.ts --yes` replaces the first
+two ([Tables and codes](#tables-and-codes)). The two-factor and passkey steps need the tables of Better Auth's own
+`twoFactor()` and `passkey()` plugins in the same schema.
+
+Access imports nothing of the plugin. It finds it in `betterAuth.plugins` (or beside `aventaraAccess()`) by its id,
+`aventara-onboarding`, and reads its facts. Beside `aventaraAccess()` the order does not matter, except with `audit`:
+then `onboarding()` comes before `aventaraAccess()`, so a sign-in is logged only once the plugin has let its session
+stand ([The audit log](/docs/audit-log)).
 
 - **No principal for a user who is not done.** The plugin's gate keeps every session it opens to users who finished
   onboarding. A token outlives that: a step may open, or the account be blocked, after it was issued. So Access asks
@@ -246,6 +269,51 @@ on it lets anyone who signs up there skip the steps.
 
 A step a user cannot complete where they sign in keeps them out: a user with a step open is refused at a kiosk's PIN
 switch, with no attempt ([Staff who only work at a till](#staff-who-only-work-at-a-till)).
+
+## Adding onboarding to an app that has users
+
+An open step holds every user it applies to, not only new ones. Add `onboarding()` with `twoFactorStep()` to an app that
+already has users and each of them, admins included, is answered `403 ONBOARDING_REQUIRED` with no session at their
+next sign-in, until they have enrolled a second factor. A session that is already open stops working
+for the framework at once (Access reads the user as nobody on framework routes) and ends for Better Auth's own routes
+at its next refresh (`session.updateAge`), and a kiosk PIN switch to such a user is refused the same way
+(`403 ONBOARDING_REQUIRED`, no attempt). Every step that is open for an existing user does this: an account with an
+admin-set password under `credentialStep()`, terms nobody has accepted, an empty profile field, a user with no passkey,
+and, under `statusStep({ initial: "pending" })`, every account with no status.
+
+Roll it out with the options the plugin has:
+
+- **Let users enroll first.** The two-factor step is open only while Better Auth's `twoFactorEnabled` is not `true`. With
+  Better Auth's `twoFactor()` installed and `onboarding()` not yet, users and admins enroll through its own routes;
+  adding `twoFactorStep()` afterwards holds only those who have not.
+- **Or phase it with `required`.** Put the condition on a field only your server writes (declared with `input: false`),
+  and set it group by group (the sample below). A user whose field is not `"enforced"` is not held, whether they sign in
+  or switch at a till; widen the rollout by writing the field for more users. Never key `required` on a field a user can
+  write ([above](#the-steps)). Users who sign up after the rollout have the field empty, so the step never holds
+  them. If the step is a security requirement, give the field a default that enforces it for new users (Better Auth's
+  own `defaultValue` on the `additionalFields` entry, applied when a user is created; existing users keep their
+  empty value), or, once the groups are done, replace the condition with the plain step, `twoFactorStep()`, which
+  holds everyone who has no second factor.
+- Keep at least one admin outside the first group, or already enrolled, so the people who run `canManage` calls are not
+  the first to be held. Try the change on a copy of the database first.
+
+```ts
+// src/onboarding.rollout.ts
+import {
+	type OnboardingUser,
+	twoFactorStep,
+} from "@aventara/better-auth-onboarding";
+
+/**
+ * A second factor, required only of the users whose `onboardingWave` the server set to "enforced"
+ * (declare it with `input: false`; never read a field a user can write).
+ */
+export const secondFactorWave = twoFactorStep({
+	methods: ["totp"],
+	required: ({ user }: { readonly user: OnboardingUser }) =>
+		user.onboardingWave === "enforced",
+});
+```
 
 ## Staff who only work at a till
 
@@ -389,6 +457,24 @@ export const addTillStaff = async (name: string, pin: string) => {
   adapter, and with `user.validateUserInfo` set that adapter refuses a user made outside a request
   (`validation_context_missing`).
 
+## A first run on a till
+
+A shop's first run can make the owner's account before anyone has a password on the till: your server makes the
+account with no password (its credential step opens in `claim` mode) and issues the owner an invite (`kind: "link"`,
+`userId` the owner), which they claim on a device of their own. The till then sets the owner's PIN and takes the first
+device's enrollment code, with no session. Bind those calls to the browser that started them with the kiosk's
+bootstrap (`kioskOf(auth).startBootstrap`, `checkBootstrap`, `setBootstrapPin`, `finishBootstrap`; [Kiosk](/docs/kiosk#a-first-run-on-a-till)).
+
+- Start the bootstrap in the same call that makes the account and issues the invite, and send its `Set-Cookie` back
+  on that call's answer.
+- To show the invite again (lost, or past its time), first ask `checkBootstrap({ headers })`: only the browser that
+  holds the bootstrap gets one. Revoke the earlier invites (`listInvites({ by })` with the owner's id, then `revokeInvite`) before
+  you issue the new one, and start the bootstrap again from that browser, which revokes its earlier token.
+- Until the owner claims the invite, a PIN switch to them answers `ONBOARDING_REQUIRED`: their credential step is
+  open, and a till never holds it. Once claimed, the PIN the till set works there.
+- Never make a second owner, issue an owner's invite or start a bootstrap for a browser `checkBootstrap` answers
+  `null` for: whoever called first would be handed the owner's account.
+
 ## How a user onboards
 
 | Route | Body | Answers |
@@ -433,7 +519,8 @@ export const acceptTerms = (version: number) =>
 - **Sign-up** goes straight into onboarding: a new user with a step open gets the attempt and `ONBOARDING_REQUIRED`,
   and one with nothing open is signed in. When Better Auth answers every sign-up alike (`requireEmailVerification`, or
   `autoSignIn: false`), every sign-up answers `ONBOARDING_REQUIRED` with an attempt whose state shows no step, for a
-  new address and a taken one alike; onboarding begins at the user's next sign-in.
+  new address and a taken one alike; onboarding begins at the user's next sign-in. A new address's sign-up
+  answered `403` has created the account: it opens no session, and the user signs in to go on.
 - **A second factor first.** Beside Better Auth's `twoFactor()`, listed before `onboarding()`, a user who has a second
   factor proves it before any step: the password sign-in meets two-factor's challenge, and the attempt comes with
   `/two-factor/verify-*`'s answer. A passwordless sign-in of such a user answers `ONBOARDING_SECOND_FACTOR_REQUIRED`.
@@ -755,8 +842,8 @@ request, which then fails, and so does every request after it, until the options
 
 ## Tables and codes
 
-The plugin adds three tables, and no user or session column. `npx auth@~1.7.12 generate --yes` writes them into your
-schema, or `npx auth@~1.7.12 migrate` creates them, with their unique indexes (`onboardingStep.key`, each
+The plugin adds three tables, and no user or session column. `npx auth@~1.7.27 generate --yes` writes them into your
+schema, or `npx auth@~1.7.27 migrate` creates them, with their unique indexes (`onboardingStep.key`, each
 `secretHash`): those indexes are what keep an attempt and an invite single-use. Tables made by hand must have them
 too: Better Auth's schema check compares tables and columns, not indexes.
 

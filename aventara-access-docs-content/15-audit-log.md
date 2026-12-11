@@ -7,8 +7,8 @@ section: guides
 
 # The audit log
 
-`audit` records sign-ins, refused sign-ins, sign-outs, tokens issued and decisions. It works the same under
-`createAccess` and the Better Auth plugin.
+`audit` records sign-ins, refused sign-ins, second-factor steps, sign-outs, tokens issued and decisions. It works the
+same under `createAccess` and the Better Auth plugin.
 
 | `audit` | Where events go |
 |---|---|
@@ -16,10 +16,37 @@ section: guides
 | `{ sink }` | Your function. No table is declared. |
 | `false`, or left out | Nowhere |
 
+## Two-factor and the onboarding plugin
+
+A sign-in is logged when its session is granted. Two-factor (`twoFactor()`) ends the session the password step made and
+asks for the code; the onboarding plugin ends or holds the session of a user with a step open. Access reads the
+session again once their hooks have run:
+
+| Request | Logged |
+|---|---|
+| Right password, two-factor on | `second-factor-pending` |
+| Wrong code | `second-factor-failed` |
+| Right code | `sign-in` |
+| Right password, trusted device | `sign-in` |
+| Wrong password | `sign-in-failed` |
+| Sign-up the onboarding plugin holds (`403`) | `sign-in-failed`, no `sign-in` |
+| Last onboarding step done | `sign-in` |
+
+Under `createAccess`, Access's plugin comes last by itself. With `aventaraAccess()` and `audit`, list it after
+`twoFactor()` and `onboarding()` in Better Auth's `plugins`; Better Auth refuses to start with `ACCESS_OPTIONS_INVALID`
+otherwise.
+
+What the order check cannot see: a plugin listed after `aventaraAccess()` (other than `twoFactor()` and
+`onboarding()`, refused by id) whose after hook ends a sign-in's session can still make a `sign-in` for a session
+that never reached the browser, and so can a plugin whose `init` adds plugins after it. Keep any such plugin before
+`aventaraAccess()`. A sign-in made by calling a Better Auth route as a plain function with Better Auth's own context
+(not through `auth.api`, which runs the hooks) runs no hooks, so no plugin can end its session: it is logged at once,
+and nothing is held for that context.
+
 ## The table
 
-`npx auth@~1.7.12 generate --yes` writes the table into an ORM's schema (Prisma: `model AccessAudit`), and
-`npx auth@~1.7.12 migrate` creates it, beside Better Auth's tables. Better Auth refuses to start while the table is
+`npx auth@~1.7.27 generate --yes` writes the table into an ORM's schema (Prisma: `model AccessAudit`), and
+`npx auth@~1.7.27 migrate` creates it, beside Better Auth's tables. Better Auth refuses to start while the table is
 missing.
 
 Read the log through your app's ORM, for example `prisma.accessAudit.findMany({ orderBy: { at: "desc" } })`. It is not
@@ -49,6 +76,8 @@ Then `audit: { sink: auditSink }`.
 ```text
 { at, kind: "sign-in", userId, origin, impersonatedBy? }
 { at, kind: "sign-in-failed", userId: null, route, reason, target?, deviceId?, origin, suppressed?, windowStart?, windowEnd? }
+{ at, kind: "second-factor-pending", userId, route, origin }
+{ at, kind: "second-factor-failed", userId, route, reason, origin, suppressed?, windowStart?, windowEnd? }
 { at, kind: "sign-out", userId, origin, impersonatedBy? }
 { at, kind: "token", userId, origin, impersonatedBy? }
 { at, kind: "kiosk-switch", userId, previousUserId, deviceId, origin }
@@ -67,8 +96,10 @@ Then `audit: { sink: auditSink }`.
 
 | Kind | What it is |
 |---|---|
-| `sign-in` | A session Better Auth created. `origin` is `client` through Access's routes and `application` when your server calls Better Auth's API. `impersonatedBy` is the admin's id for an impersonation. |
-| `sign-in-failed` | A route that starts a session refusing the caller. `route` is Better Auth's endpoint, `reason` the code it refused with. A failed kiosk PIN is one on `/kiosk/switch-user`, with the device's `deviceId`. |
+| `sign-in` | A session granted. It is logged once the request that made the session has answered with the session still there. With a second factor, that is the request that took the right code, not the password step. One session, one `sign-in`. `origin` is `client` through Access's routes and `application` when your server calls Better Auth's API. `impersonatedBy` is the admin's id for an impersonation. |
+| `sign-in-failed` | A route that starts a session refusing the caller. `route` is Better Auth's endpoint, `reason` the code it refused with. A failed kiosk PIN is one on `/kiosk/switch-user`, with the device's `deviceId`. A wrong password to `access.confirmPassword` is one on `/verify-password`, whose `target` is the HMAC of `userId:<id>`. |
+| `second-factor-pending` | With Better Auth's `twoFactor()`: the password was right on `route` (`/sign-in/email`, `/sign-in/username`, `/sign-in/phone-number`) and two-factor asked for the code (`twoFactorRedirect`). No session yet. A trusted device skips the code, so its sign-in is a `sign-in` at once. |
+| `second-factor-failed` | Two-factor refused a code on `route` (`/two-factor/verify-totp`, `/two-factor/verify-otp`, `/two-factor/verify-backup-code`). `reason` is two-factor's code: `INVALID_CODE`, `INVALID_BACKUP_CODE`, `OTP_HAS_EXPIRED`, `TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE`, `ACCOUNT_TEMPORARILY_LOCKED` or `INVALID_TWO_FACTOR_COOKIE`. `userId` is the user the challenge is for, or `null` when the request brought no challenge that still stands. Another refusal on those routes (the onboarding plugin holding a user after the right code) is a `sign-in-failed`. |
 | `sign-out` | A session ended through `/sign-out` |
 | `token` | A JWT issued for a session by `GET /token` |
 | `kiosk-*` | The kiosk plugin's events, when `betterAuth.plugins` holds it ([Kiosk mode](/docs/kiosk)) |
@@ -95,10 +126,11 @@ Then `audit: { sink: auditSink }`.
 ## Anonymous floods
 
 Anonymous refusals (a refused decision with no `userId`, every refused sign-in, a redemption of an unknown device
-enrollment code, and an approval refused before any PIN was read, `no-session` or `impersonated`) are logged once a
-minute for each origin and reason, and for each route and `target` on a sign-in, and each device on an approval. The first is logged. The repeats in the minute are
+enrollment code, and an approval refused before any PIN was read, `no-session` or `impersonated`) and every refused
+code are logged once a minute for each origin and reason, and for each route and `target` on a sign-in, each route and
+`userId` on a code, and each device on an approval. The first is logged. The repeats in the minute are
 counted, and when the minute closes the count is logged as a summary: the first event's fields with `suppressed` (the
-count), `windowStart` and `windowEnd`.
+count), `windowStart` and `windowEnd`. A sign-in logs the counts of its target and of its user's refused codes first.
 
 A flood of anonymous requests writes two rows a minute, not one per request. At most 10,000 windows are open at once;
 past that, the oldest is closed early.

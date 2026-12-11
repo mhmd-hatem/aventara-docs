@@ -45,7 +45,7 @@ hub](/docs/better-auth-plugin#the-app-as-the-hub)).
 
 The registry's tables (`accessNamespace`, `accessKey`, `accessPolicyRevision`, `accessGuardrailRevision`, `accessHead`,
 `accessPushLog`, `accessResourceOwner`, `accessBeacon`) are Better Auth plugin tables, created by Better Auth's migration or by
-`npx auth@~1.7.12 generate --yes`. Their unique indexes are what keep one live key per namespace and kind
+`npx auth@~1.7.27 generate --yes`. Their unique indexes are what keep one live key per namespace and kind
 (`accessKey.slot`), one owner per Resource (`accessResourceOwner.resource`) and one head per namespace
 (`accessHead.line`) when calls run at once. The migration creates them; tables made by hand must have them too, since
 Better Auth's schema check compares tables and columns, not indexes. Better Auth's memory adapter enforces no index:

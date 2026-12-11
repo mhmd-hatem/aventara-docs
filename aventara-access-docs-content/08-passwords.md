@@ -41,13 +41,15 @@ export const movingOffScrypt = {
 } satisfies AccessPasswordsOptions;
 
 // 3. Your own hook, here Better Auth's scrypt: betterAuth: { emailAndPassword }, and no `passwords`.
-export const emailAndPassword = {
+// Annotated, not `satisfies`: the exported type then names Better Auth's public option type, so declaration emit
+// does not have to spell the type of `hashPassword` (it comes from a package Better Auth nests).
+export const emailAndPassword: BetterAuthOptions["emailAndPassword"] = {
 	enabled: true,
 	password: {
 		hash: hashPassword,
 		verify: verifyPassword,
 	},
-} satisfies BetterAuthOptions["emailAndPassword"];
+};
 ```
 
 Setting both `passwords` and `betterAuth.emailAndPassword.password` is refused with `ACCESS_OPTIONS_INVALID`, so it is

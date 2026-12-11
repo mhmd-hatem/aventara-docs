@@ -16,6 +16,399 @@ matches the new release ([the CLI](/docs/registry-and-cli#a-services-commands)).
 1.0.0-rc.2 and earlier: on the way from 1.0.0-rc.1 to 1.0.0-rc.2, copy the skill out of
 `node_modules/@aventara/access/skill/` by hand, as that release's README says.
 
+## 1.0.0-rc.8 to 1.0.0-rc.9
+
+Access 1.0.0-rc.9 needs `@aventara/core` 1.0.0-rc.22 or later, whose `$access` verb table is open: the framework names
+only `can` and `me`, and Access declares every other verb. Move the framework and Access together, in one deploy:
+`@aventara/access`, `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` to 1.0.0-rc.9, and the
+framework's packages to 1.0.0-rc.22. Access declares no `@aventara/*` dependency of its own, so your package manager
+will not do this for you. An earlier framework refuses Access 1.0.0-rc.9 before it listens
+(`access.client.verbs.signOut.result` is `CONFIG_INVALID_TYPE`), and its types do not take it. Access is tested with
+`@aventara/core` 1.0.0-rc.22 and `better-auth` 1.7.29, and the `better-auth` range stays `~1.7.27`.
+
+```sh
+npm install --save-exact @aventara/access@1.0.0-rc.9 @aventara/better-auth-kiosk@1.0.0-rc.9 @aventara/better-auth-onboarding@1.0.0-rc.9 @aventara/core@1.0.0-rc.22 @aventara/nest@1.0.0-rc.22 @aventara/prisma7-adapter@1.0.0-rc.22 @aventara/build@1.0.0-rc.22
+# or, with pnpm:
+pnpm add --save-exact @aventara/access@1.0.0-rc.9 @aventara/better-auth-kiosk@1.0.0-rc.9 @aventara/better-auth-onboarding@1.0.0-rc.9 @aventara/core@1.0.0-rc.22 @aventara/nest@1.0.0-rc.22 @aventara/prisma7-adapter@1.0.0-rc.22 @aventara/build@1.0.0-rc.22
+```
+
+On Next.js, take `@aventara/next@1.0.0-rc.22` in place of `@aventara/nest`; with `mcp`, add `@aventara/mcp@1.0.0-rc.22`.
+Then move each frontend's `@aventara/client` to 1.0.0-rc.22 and run its `avclient:generate` script, run
+`aventara-build` again if you ship prebuilt Contracts, and run `npx --no-install avaccess skill` again. A client
+generated before the upgrade is refused as stale (`A2005`) until it is generated again.
+
+### What the verbs answer now
+
+- **`signIn` with `twoFactor()`.** With framework 1.0.0-rc.22 and Access 1.0.0-rc.8, a user with a second factor could
+  not sign in through `$access.signIn`: the framework refused two-factor's answer (the generated client's transport error in the
+  browser, `A3000` on the server). Access 1.0.0-rc.9 declares both answers: `signIn` resolves either
+  `{ redirect, url?, user: { id } }` or `{ twoFactorRedirect: true, twoFactorMethods }`. Check which one you got
+  (`"twoFactorRedirect" in answer`) and, for the second, ask for the code and send it to two-factor's own route. With
+  framework 1.0.0-rc.21 and earlier it resolved `{}` for a two-factor sign-in.
+- **`signOut`, `resetPassword`, and the kiosk's `lock`, `setPin` and `revokeDevice`** resolve nothing (`undefined`):
+  they declare no result. Code that read `success` or `status` from them reads nothing now; their routes still answer
+  Better Auth's body.
+- **`access.client.verbs`** is an open record: Access's own verbs keep their names, now typed exactly (`signIn`'s
+  `call` resolves the union above, `signOut`'s `Promise<void>`), and the kiosk's verbs come from the kiosk's own facts.
+- **`access.confirmPassword({ password, headers })`** is new: it checks a signed-in user's password on the server,
+  under Access's rate limit and audit log, without opening a session
+  ([Confirming a password on the server](/docs/access-verbs#confirming-a-password-on-the-server)). Use it where you
+  called `signIn` to check a password. Better Auth's own `POST /verify-password` route now answers `404`, under
+  `createAccess` and `aventaraAccess()` (Access adds it to `disabledPaths`, beside yours): a page that posted to it
+  calls a server action that runs `confirmPassword` (or, under `aventaraAccess()`, `auth.api.verifyPassword`)
+  instead.
+- **The kiosk and Access refuse each other's earlier release.** Access 1.0.0-rc.9 reads the kiosk's facts version 3,
+  where the kiosk declares its own verbs, and refuses kiosk 1.0.0-rc.8 (`ACCESS_KIOSK_UNSUPPORTED`); the kiosk
+  1.0.0-rc.9 reads Access's facts version 2 and refuses Access 1.0.0-rc.8 (`KIOSK_OPTIONS_INVALID`). Move them
+  together.
+- **A `policies.claims` entry named `constructor` or `prototype`** is refused (`ACCESS_OPTIONS_INVALID`), as
+  `__proto__` already was.
+
+If your app uses `@better-auth/api-key` with `enableSessionForAPIKeys`, read [Tokens and sessions](/docs/create-access#tokens-and-sessions)
+again. A key alone can get a token from `GET /api/auth/token` that outlives the key, and, beside Better Auth's OAuth
+provider, it can record its owner's consent to a client. This is Better Auth's own behaviour and is not new. The two
+hooks there, `keyMintsNoToken` and `keyRecordsNoConsent`, refuse both; wire them as
+`hooks: { before: keyRecordsNoConsent, after: keyMintsNoToken }`. When a key leaks, revoke all of its owner's keys.
+
+Three more notes, none a change in behaviour. Do not call `signIn` to confirm a signed-in user's password: it opens a
+real session ([The `$access` verbs](/docs/access-verbs#calling-a-verb-on-the-server)); call `access.confirmPassword`.
+What a device with no user may
+do is decided in your server code, not by Access grants ([Rules](/docs/rules)). A kiosk first run's bootstrap may be
+started again for the same account once its time is up, from a call gated like your first setup call, and a restart
+from the holding browser renews its time ([Kiosk mode](/docs/kiosk#a-first-run-on-a-till)).
+
+## 1.0.0-rc.7 to 1.0.0-rc.8
+
+Move `@aventara/access` and `@aventara/better-auth-kiosk` to 1.0.0-rc.8 together. Each refuses the other's earlier
+release when Better Auth starts: Access 1.0.0-rc.8 refuses a kiosk of 1.0.0-rc.7 or earlier
+(`ACCESS_KIOSK_UNSUPPORTED`, its facts are version 1 and Access reads version 2), and the kiosk 1.0.0-rc.8 refuses an
+Access of 1.0.0-rc.7 or earlier (`KIOSK_OPTIONS_INVALID`, it publishes no `$access`). Access's plugin (`aventaraAccess()`,
+and the one `createAccess` builds) now publishes `plugin.$access = { facts: 1 }`, which is what the kiosk reads. Moving
+one of the two alone fails at start, not at run time. If you move only the kiosk, Access 1.0.0-rc.7's own check fires
+first: `ACCESS_KIOSK_UNSUPPORTED`, "facts of version 2, and this Access reads version 1: install the
+@aventara/better-auth-kiosk release that matches this @aventara/access". That message was written before this release:
+move Access forward to 1.0.0-rc.8, not the kiosk back. Access is still tested with `@aventara/core` 1.0.0-rc.19 and
+`better-auth` 1.7.29, the `better-auth` range stays `~1.7.27`, and no `@aventara/core`, `@aventara/nest` or
+`@aventara/next` version changes with this release. `@aventara/better-auth-onboarding` 1.0.0-rc.8 is a compatibility
+release with no change to the plugin; keep it on Access's version. Then run `npx --no-install avaccess skill` again.
+
+```sh
+npm install --save-exact @aventara/access@1.0.0-rc.8 @aventara/better-auth-kiosk@1.0.0-rc.8 @aventara/better-auth-onboarding@1.0.0-rc.8
+# or, with pnpm:
+pnpm add --save-exact @aventara/access@1.0.0-rc.8 @aventara/better-auth-kiosk@1.0.0-rc.8 @aventara/better-auth-onboarding@1.0.0-rc.8
+```
+
+### `me` beside `device` is the user's session on the till
+
+In rc.7 the request state read `device` from the till's credential whatever `me` came from, so an identity from
+elsewhere sent with a till's credential was served as that user on that till. In rc.8 Access hands the kiosk plugin
+the caller it verified, and the plugin holds it to the rule its own routes hold a request to: a caller stays beside a
+device only when it is a session bound to that device, brought with the device's current credential. Any other
+identity beside a till's credential is nobody (`me: null`) in the state, Access's `GET /me` and the `me` verb: a
+session opened elsewhere (a cookie or a signed bearer), a `jwt()` token, an OAuth access token, an API key's session.
+`device` is set only when the credential is the device's current one and, for a cookie, comes from a site Better Auth trusts (`null` for a retired credential, a cross-site cookie, or a cookie beside the `kiosk-device` header). A session caller is ended, with a `kiosk-lock` `device-mismatch` in the audit log, as Better Auth's
+own `/get-session` already ended it; a token or an API key's session is dropped with nothing ended.
+
+What to check:
+
+- A client that calls your API from a till with a token from elsewhere (a `jwt()` token from `GET /token`, an agent's
+  or the service's OAuth token, an API key) while the till's device cookie or `kiosk-device` header rides along is
+  now nobody there. Call from a till with the till's own session (its cookie, or a native till's signed bearer), and
+  call with a token from a browser or server that is no till.
+- A rule that keyed on the session's `kioskDeviceId` because `me` beside `device` was not bound may now key on `me`
+  beside `device` (for example "a manager signed in on the Master"). The `kioskDeviceId` claim keeps working.
+- A mismatch is nobody, not an error: the caller is dropped (`me: null`) and the request is served as no one. An API
+  key's session is treated as a token here: beside a till's credential it is dropped with nothing ended, and it never
+  ends another user's session.
+
+### `canRevokeDevice` is told `action`
+
+`canRevokeDevice({ user, session, action, device, request })` gets `action: "revoke" | "recover"`. It is `"recover"` on
+`POST /kiosk/recover-device` (the revoked device, whose identity the recovering browser takes) and `"revoke"` on every
+other call: `POST /kiosk/revoke-device`, and enrolling, redeeming a code or recovering on a browser that is a device
+already. A hook that ignores `action` answers as before, and one that throws answers `500` and changes nothing. What to
+check: a hook that revokes the Master only from the Master (`session?.kioskDeviceId === device.id`) refused every
+recovery of the Master, since the manager's recovering session is not bound to the revoked device. The Master sample in
+[Who may revoke which device](/docs/kiosk#who-may-revoke-which-device) is secure by default now: it recovers the Master
+only when `fromMasterMachine(request)` says the request comes from the Master machine, a client certificate your server
+or proxy verified (mTLS recommended; an address check is only as strong as the LAN, and never a header the client
+sets). An app with no such check passes `async () => false`, and recovering the Master stays refused.
+
+### An option that turns a route off answers `404 KIOSK_FEATURE_OFF`
+
+`POST /kiosk/recover-device` without `recoverDevices: true`, the enrollment-code routes and `kioskOf(auth)` calls under
+`deviceEnrollmentCode: false`, `POST /kiosk/approve` without `canApprove`, and the bootstrap calls under
+`bootstrap: false` answer `404` with the code `KIOSK_FEATURE_OFF`, from any session. They answered `404` with no code
+before, and a PIN session got `403 KIOSK_SESSION_NOT_ALLOWED` first. A client that matched on the empty `404`, or on that
+`403` for these routes, matches the code now.
+
+### `secondaryStorage: null` is no secondary storage
+
+Better Auth reads a falsy `secondaryStorage` as none, and the kiosk now does too. An app that passed `secondaryStorage:
+null` and was refused with the `session.storeSessionInDatabase` sentence starts without setting it. A real `secondaryStorage` is unchanged.
+
+### An API key alone is its owner
+
+With `@better-auth/api-key` and `enableSessionForAPIKeys`, Access used to read the session only when the request had a
+`cookie` header: a server client that sent only its key was nobody (`403 A4002` through the framework), and any
+unrelated cookie made it its owner. Access now reads the session Better Auth answers with or without a cookie whenever
+the plugin is installed. A key alone now resolves to its owner, and a key that is no key is refused as Better Auth's own
+routes refuse it (`401` or `403`, depending on the key). Better Auth reads the key from the header the plugin is configured with
+(`apiKeyHeaders`, or a `customAPIKeyGetter` that reads headers); a key in `authorization` or read from the query or
+the body is still nobody at Access. What to check:
+
+- Set the plugin's `rateLimit` for a server key: the default is 10 a day per key, the plugin counts a framework call
+  once and Access's `GET /me` twice, and a key over its limit makes framework calls answer `500 A3000`. The option
+  sets the limit of keys created after it, since each key stores its own. A key that exists keeps its limit until you
+  update it from your server, with the key owner's `userId`: `auth.api.updateApiKey({ body: { keyId, userId, rateLimitEnabled: true, rateLimitTimeWindow: 60_000, rateLimitMax: 1000 } })`, or issue a new key.
+- Beside a till's device credential, a key's session is still dropped.
+
+### `$kiosk.deviceOf` takes the caller
+
+Only code that reads the kiosk's facts itself is affected (Access does; an app rarely). `plugin.$kiosk.facts` is `2`,
+and `$kiosk.deviceOf(headers, context)` is `$kiosk.deviceOf(headers, context, caller)`: `caller` (`KioskCaller`, from
+`@aventara/better-auth-kiosk`) is `null`, `{ session: { id, kioskDeviceId } }` or `{ token: true }`, and the answer is
+`{ device, caller: "kept" | "dropped" }` in place of the device. `kioskOf(auth).deviceOf({ headers })` is unchanged.
+
+### The kiosk's recovery race is closed
+
+The known residual of 1.0.0-rc.7 is closed: a manager's revocation (`POST /kiosk/revoke-device`,
+`kioskOf(auth).revokeDevice(id)`) leaves the device not enrolled and not recoverable, whatever theft detection or a
+recovery of the same device does at the same moment. The route answers `200` even when it runs while theft detection has
+removed the device and not yet remembered it. What to check:
+
+- With `secondaryStorage` and `recoverDevices: true`, set `verification.storeInDatabase: true`, whatever `bootstrap`
+  is: the kiosk now refuses to start without it (`KIOSK_OPTIONS_INVALID`). The devices it may recover are remembered
+  in the verification table, never in a secondary storage.
+- A device revoked for `token-reuse` before the upgrade is no longer recovered (`404 KIOSK_DEVICE_NOT_FOUND`): enroll
+  it anew. rc.8 writes a recovery record in two phases (held, then remembered, and recovering while a recovery runs)
+  and reads only that shape. An rc.7 record, still in the verification table when the app upgrades, is not read: a
+  browser asking to recover that device sees the same `404`, and the old row is simply ignored.
+- `kioskOf(auth).revokeDevice(id)` on a device theft detection removed finds its recovery by the id as the kiosk gave
+  it: pass that spelling (a uuid in capitals answers `false` and voids nothing).
+
+## 1.0.0-rc.6 to 1.0.0-rc.7
+
+Access 1.0.0-rc.7 ships beside `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` 1.0.0-rc.7. It is
+tested with `better-auth` 1.7.29 (1.7.27 in 1.0.0-rc.6) and `@aventara/core` 1.0.0-rc.19 (1.0.0-rc.17 in 1.0.0-rc.6).
+The `better-auth` range stays `~1.7.27`, and Access still works with `@aventara/core` 1.0.0-rc.10 or later (core is not
+a peer dependency of Access). One thing needs the newer framework: a till's session no longer idles on a call that only
+reads, which relies on `readOnly`, passed by `@aventara/core`, `@aventara/nest` and `@aventara/next` 1.0.0-rc.19
+([below](#a-call-that-only-reads-is-not-a-tills-use)). Move everything in one command, listing the packages your app has
+(`@aventara/build` stays in `devDependencies`), then run `npx --no-install avaccess skill` again:
+
+```sh
+npm install --save-exact better-auth@1.7.29 @aventara/access@1.0.0-rc.7 @aventara/better-auth-kiosk@1.0.0-rc.7 @aventara/better-auth-onboarding@1.0.0-rc.7 @aventara/core@1.0.0-rc.19 @aventara/nest@1.0.0-rc.19 @aventara/prisma7-adapter@1.0.0-rc.19 @aventara/build@1.0.0-rc.19
+# or, with pnpm:
+pnpm add --save-exact better-auth@1.7.29 @aventara/access@1.0.0-rc.7 @aventara/better-auth-kiosk@1.0.0-rc.7 @aventara/better-auth-onboarding@1.0.0-rc.7 @aventara/core@1.0.0-rc.19 @aventara/nest@1.0.0-rc.19 @aventara/prisma7-adapter@1.0.0-rc.19 @aventara/build@1.0.0-rc.19
+```
+
+On Next.js, take `@aventara/next@1.0.0-rc.19` in place of `@aventara/nest@1.0.0-rc.19` in either command (`readOnly` needs it).
+
+Install them together, as in the move to rc.6. Better Auth 1.7.29 asks nothing of your code. What does change, in the
+order you will meet it:
+
+### A membership's role is read as a list
+
+Under `createAccess` and the plugin, the rules read the organization plugin's `member.role` as Better Auth does, a
+list of roles ([A membership's role is a list](/docs/rules#a-memberships-role-is-a-list)). A rule that compares it
+with one role name keeps working, and now matches a member who holds that role beside another (`employee,owner` holds
+owner). Change these before you upgrade; each is refused when the engine is built, with `ACCESS_POLICIES_INVALID`
+and the rule's name:
+
+- `role: { not: "owner" }`: write `NOT: { role: "owner" }`. The old form let `employee,owner` through.
+- `role: { in: [...] }`: write `role: { hasSome: [...] }` (any of them), or `role: { equals: [...] }` (exactly that
+  set of roles). `role: { notIn: [...] }`: write
+  `NOT: { role: { hasSome: [...] } }`.
+- `role: "employee,owner"`, a whole stored list: write `role: { hasEvery: ["employee", "owner"] }`. A role name with
+  whitespace, a comma, `%`, `_`, `\` or a capital letter cannot be compared at all (`"GM"`: name the role in lower
+  case, and store it so).
+- A create or update grant that names the membership's role in `fields` and holds a role in the list it
+  writes, such as `where: { role: "employee" }` for a manager who hires employees: it would now let the manager write
+  `employee,owner`. Name the exact set of roles it may hand out: `where: { role: { equals: ["employee"] } }`. To let
+  it hand out anything but some roles, write `where: { NOT: { role: { hasSome: ["owner", "manager"] } } }`.
+  `{ equals: "employee" }`, `hasSome`, `hasEvery` and `NOT: { role: { equals: [...] } }` are refused there too.
+
+Writes through Aventara change too. A create or an update that sets a membership's role to anything but the list's
+form (role names joined by single commas, none twice, with no whitespace and no capital ASCII letter, or `""`) is
+refused with `A4002`: send `"admin,owner"`, not `"admin, owner"` or `"Owner"`. Every update of a membership is
+checked on the row it leaves, so on a database without interactive transactions such an update is refused.
+
+### An update that changes a governed field needs a grant that names it
+
+Each field governed for writing that an update changes must be writable by a grant that covers the row both before
+and after the update: one that names the field in `fields` (and, for a field a grant's `write.except` locks, one that
+does not lock it). Each field is held on its own, so two fields may be written by two grants; the rows in between are
+not checked. Before, another update grant whose condition
+covered the row could cover it too. If an update your app makes is now refused with
+`A4002`, the grant meant to allow it must name the field it changes.
+
+### Plugin order in Better Auth's `plugins`
+
+Better Auth now refuses to start, with `ACCESS_OPTIONS_INVALID` (Access) or `KIOSK_OPTIONS_INVALID` (kiosk), when the
+order is wrong:
+
+- With `aventaraAccess()` and `audit`, list `twoFactor()` and `onboarding()` before `aventaraAccess()`. The audit log
+  needs to see a sign-in after those plugins have decided it. `createAccess` puts its plugin last itself.
+- List `twoFactor()` before `kiosk()`. With two-factor on, the kiosk used to clear a user's failed PINs as the session
+  made at the password step was created, so the password alone could lift a PIN lockout as often as it liked. It now
+  clears them once the sign-in's session still stands when the request has answered (after the code with two-factor,
+  after the password without it). The kiosk knows `twoFactor()` by its id only: put any other plugin whose after hook
+  ends a sign-in's session (another MFA plugin) before `kiosk()` too.
+
+### The audit log's sign-ins
+
+A `sign-in` is logged once the request that made the session has answered with the session still there. With
+`twoFactor()` that is at the right code (`/two-factor/verify-totp`, `verify-otp`, `verify-backup-code`), no longer at the
+password. Two events are new: `second-factor-pending` (the password was right and two-factor asked for a code) and
+`second-factor-failed` (a code refused, with its route, two-factor's reason and the user the challenge is for, or `null`
+without one). A refused code used to be a `sign-in-failed`: change an alert or a query that counted those. Refused codes
+are folded once a minute per route, reason and user, as anonymous refusals are. A session the onboarding plugin ends in
+the same request is no `sign-in` either. The kiosk's `kiosk-device` event gains `reason: "recovered"`.
+
+### Access on the API's own origin, and `crossOrigin`
+
+`access.client.url`, which the framework compiles into the client contract, is now Better Auth's base path
+(`/api/auth`) for a fixed `baseURL` or `BETTER_AUTH_URL` too, not `http://localhost:3000/api/auth`. The contract and its
+hash no longer name an address, so one web build works at `localhost`, at a LAN address and at the public one.
+
+- An app whose Better Auth has a fixed `baseURL` or `BETTER_AUTH_URL` gets a new client contract hash once. **Regenerate
+  the client** (`avclient generate`, or `aventara:prepare` / `aventara-build --client`); until you do, its calls answer
+  `A2005`. The prebuilt contracts move too, and `aventara-build --check` flags them. An app with a dynamic `baseURL` is
+  unchanged.
+- An app whose Better Auth really is on another origin (an auth server of its own) sets
+  `createAccess({ crossOrigin: true })` to keep its absolute URL and its hash. It needs a fixed `baseURL`; with a
+  dynamic one, or a value that is not a boolean, `createAccess` refuses with `ACCESS_OPTIONS_INVALID`. Without it, an auth
+  server on another origin fails closed: sign-ins go to the API's own origin, where nothing answers them.
+
+### A call that only reads is not a till's use
+
+Beside the kiosk plugin, `access.state` takes `readOnly`: the framework's hosts pass `true` for a request decoded as
+reads alone (a find, a `POST /_all` of finds alone, `POST /_access/can`), and such a request no longer keeps a till's
+session from idling. Before, any method but GET, HEAD or OPTIONS counted, so a till polling finds sent as `POST` never
+locked. Writes, transactions, a Next.js Server Component or Server Action call and a request the framework does not place
+still count. It needs `@aventara/core`, `@aventara/nest` and `@aventara/next` 1.0.0-rc.19; on an older release give the
+Resources a till polls a cache stage (`cache({ for: "user", maxAge: 0 })`) so their finds go as `GET`.
+
+The request state is now `{ me, device }`. Beside the kiosk plugin, `device` is the enrolled device the request comes from
+(`{ id, name }`), with or without a session, so a stage reads `ctx.$state.device`; without the plugin it is `null`. Access
+needs the matching `@aventara/better-auth-kiosk` (`ACCESS_KIOSK_UNSUPPORTED` otherwise): move them together.
+
+### The kiosk
+
+- **A first run may bind to a browser.** `kioskOf(auth).startBootstrap({ headers, userId })` answers a `Set-Cookie`, and
+  only that browser may set the owner's PIN and finish the first run (`bootstrap` option, 15 minutes by default). Every
+  bootstrap call throws `KIOSK_OPTIONS_INVALID` inside a transaction: make the account, commit, then start. **With
+  `secondaryStorage`, the plugin now refuses to start** (`KIOSK_OPTIONS_INVALID`) unless Better Auth's
+  `verification.storeInDatabase` is `true` or you pass `bootstrap: false`. Once a first run finished, or any device was
+  enrolled, every bootstrap call answers `403 KIOSK_BOOTSTRAP_CLOSED` for good.
+- **`canEnrollDevice` is told more.** Its input is `({ user, session, action, device, request })`: `action` names the
+  call (`"enroll-device"`, `"revoke-device"`, `"recover-device"`, ...), `device` the device a revoke or a recovery
+  names, `request` the request as Better Auth received it (`undefined` for your server's own call). A callback that
+  allowed everything it was asked still does; one that should refuse only some calls can now say which. The new
+  `canRevokeDevice({ user, session, device, request })` is optional; key it on `device.id`, never the name.
+- **Recovering a revoked till is opt-in.** `POST /kiosk/recover-device` answers `404` (no `code`; `403 KIOSK_SESSION_NOT_ALLOWED` first from a till's PIN session) until you set
+  `kiosk({ recoverDevices: true })`. Turned on, a manager's fresh password session re-enrolls a till that was revoked
+  for a reused credential, under the same id and name, within 30 days and once. Both `canEnrollDevice` and
+  `canRevokeDevice` are asked with the revoked device.
+- **`idleTimeout` may be a function**, `({ user, session }) => seconds`, read on every request. What it returns is
+  checked each time: outside whole seconds from 60 to 3600 it refuses that request with `500 KIOSK_OPTIONS_INVALID` and
+  ends no session, and so does every request from that till until the answer changes (lock, sign-out and the next
+  PIN switch included): return a valid number on every path.
+- **`kioskOf(auth).pinStatus`** reads, for up to 500 users at once, `hasPin`, `mustChange` and `updatedAt`, never the
+  hash. New too: `kioskOf(auth).deviceOf({ headers })` and `GET /kiosk/get-device`.
+- **Two instances sharing one `kiosk()` plugin** are refused at start (`KIOSK_OPTIONS_INVALID`) when only one of them
+  lists `bearer({ requireSignature: true })`.
+
+### Smaller changes
+
+- On a runtime whose `crypto.argon2` exists but cannot compute (Electron's Node.js), `createAccess` tries one tiny
+  computation at start and falls back to `@node-rs/argon2` when it is installed; otherwise it refuses with
+  `ACCESS_OPTIONS_INVALID`, saying to install it.
+- `ACCESS_REFERENCE_UNREADABLE` no longer warns about a write an unconditional deny refuses (Better Auth's closed tables).
+
+### Known residual
+
+If a device's theft detection and a manager's revocation of the same device interleave in one narrow order (theft
+detection removes the device first, and the manager's revocation runs whole before theft detection writes its recovery
+record), the record survives, and with `recoverDevices: true` the device can be recovered within its 30 days.
+Severity low: the recovery still needs a manager's fresh password session and passes `canEnrollDevice` and
+`canRevokeDevice`. `kioskOf(auth).revokeDevice(id)` forgets the record. 1.0.0-rc.8 closes it
+([above](#the-kiosks-recovery-race-is-closed)).
+
+## 1.0.0-rc.5 to 1.0.0-rc.6
+
+Access 1.0.0-rc.6 ships beside `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` 1.0.0-rc.6. It is
+tested with `better-auth` 1.7.27 (1.7.17 in 1.0.0-rc.5) and `@aventara/core` 1.0.0-rc.17 (1.0.0-rc.16 in 1.0.0-rc.5),
+and still works with `@aventara/core` 1.0.0-rc.10 or later. **The `better-auth` range is now
+`~1.7.27`, from 1.7.12 on before** (Access, the kiosk and the onboarding plugin): 1.7.12 to 1.7.15 carry the November 2026 advisories fixed in
+1.7.16 (among them a critical flaw in the Expo auth proxy and a revoked session that stays valid with `secondaryStorage`
+or the cookie cache), and 1.7.27 is the version Access is tested with. `createAccess` refuses an older Better Auth with
+`ACCESS_BETTER_AUTH_VERSION`, and the kiosk and the onboarding plugin refuse it when Better Auth starts them
+(`KIOSK_OPTIONS_INVALID`, `ONBOARDING_OPTIONS_INVALID`). Move everything in one command, listing the packages your app has (and the
+`@better-auth/*` packages you use, at 1.7.27). `@aventara/build` stays in `devDependencies`:
+
+```sh
+npm install --save-exact better-auth@1.7.27 @aventara/access@1.0.0-rc.6 @aventara/better-auth-kiosk@1.0.0-rc.6 @aventara/better-auth-onboarding@1.0.0-rc.6 @aventara/core@1.0.0-rc.17 @aventara/nest@1.0.0-rc.17 @aventara/prisma7-adapter@1.0.0-rc.17 @aventara/build@1.0.0-rc.17
+# or, with pnpm:
+pnpm add --save-exact better-auth@1.7.27 @aventara/access@1.0.0-rc.6 @aventara/better-auth-kiosk@1.0.0-rc.6 @aventara/better-auth-onboarding@1.0.0-rc.6 @aventara/core@1.0.0-rc.17 @aventara/nest@1.0.0-rc.17 @aventara/prisma7-adapter@1.0.0-rc.17 @aventara/build@1.0.0-rc.17
+```
+
+Install them together. One by one, npm stops with a peer-dependency error (the new packages need `better-auth` 1.7.27 first), and
+`@aventara/core` alone leaves `@aventara/nest`, `@aventara/prisma7-adapter` and `@aventara/build` on the old release,
+which fails to type-check (`TS2883`). Nothing else in your code has to change. Access reads a stored organization role
+list as Better Auth does, trimmed, as before on 1.7.16 and later. With rc.17, a refusal that depends on the row (no grant covers this row) answers not
+found for a row outside the caller's scope or one that does not exist, while a refusal that does not depend on the row (a
+field no grant ever writes, an action no grant allows at all) answers `403 A4002` for any row. The release notes from 1.7.20 to 1.7.27 change these things for an app that runs
+Access:
+
+- **1.7.20: an `http:` issuer is no longer rewritten to `https:`.** Behind a TLS proxy, set `baseURL` to the public
+  `https:` URL, or the issuer in your tokens and discovery documents names `http:`.
+- **1.7.21: a throw from `sendVerificationEmail` no longer rejects the sign-up.** To refuse a sign-up, throw from
+  `databaseHooks.user.create.before`.
+- **1.7.22: `revokeSession`, `revokeSessions` and `deleteUser` expire the session cookie** when they revoke the current
+  session.
+- **1.7.24: an error from a plugin's hook or endpoint is no longer a generic `500`** when two copies of `better-call`
+  are installed. The kiosk's and onboarding's refusals reach the client with their own status and code.
+- **1.7.26: a custom `jwt` `adapter.getJwks` runs on every verification.** Cache inside your key store. Access reads the
+  keys through `auth.api.getJwks()` and keeps its own five-minute cache.
+- **1.7.27: Better Auth prefers the primary `jwks.keyPairConfig.alg` when it signs an ID token, a `/token` JWT or a
+  cookie-cache JWT.** Nothing to do in an Access app: `createAccess` installs `jwt()` itself and takes no `jwks` option,
+  so it does not run several `keyPairConfigs`. Access verifies a token signed with any of the asymmetric algorithms
+  Better Auth's `jwt()` signs with, whose key is in the JWKS.
+- **1.7.27: `/sign-in/anonymous` checks the request's origin** and answers `403` outside `trustedOrigins`.
+- **1.7.27: `@better-auth/cimd` accepts a `client_uri` on another origin than the `client_id` by default** (1.7.17 refused it). See
+  [Registration](/docs/agents-mcp#registration).
+
+## 1.0.0-rc.4 to 1.0.0-rc.5
+
+Access 1.0.0-rc.5 ships beside `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` 1.0.0-rc.5. It is
+tested with `better-auth` 1.7.17 and `@aventara/core` 1.0.0-rc.16, and still works with `better-auth` `~1.7.12` and
+`@aventara/core` 1.0.0-rc.10 or later. Move the plugins you use to the same release:
+
+```sh
+npm install --save-exact @aventara/access@1.0.0-rc.5
+npm install --save-exact @aventara/better-auth-kiosk@1.0.0-rc.5
+npm install --save-exact @aventara/better-auth-onboarding@1.0.0-rc.5
+```
+
+Then run `npx --no-install avaccess skill` again. Nothing in your code has to change; three things differ.
+
+- **A till that sends a session cookie and a `kiosk-device` header** (with signed `bearer()` installed) now reads as
+  nobody, as a till on the bearer path did. Before, Better Auth's `400 KIOSK_DEVICE_CREDENTIAL_CONFLICT` escaped the
+  request state: a framework route answered `500 A3000`, and `access.client.verbs.me`, `serverClient.$access.me()` and
+  the MCP `me` tool rejected. They now return `null`, and the policies refuse the request except on public resources.
+- **A framework call with the credential a till's last PIN switch retired**, inside the 30 seconds the kiosk refuses it
+  without revoking the device, answers `409 A2013` (concurrent modification: nothing changed, retry) on
+  `@aventara/core` 1.0.0-rc.16, where earlier versions answered `500 A3000`. The `409` needs the till's live session
+  beside the retired device credential (the new session cookie with the old device cookie, or the new bearer with the
+  old `kiosk-device` header). A request that replays the whole old jar, the old session with the old device credential,
+  answers `403 A4002` and `/me` answers `null`, because the switch ended that old session. A throw from `principal` or
+  `claimsOf` shaped 401, 403 or 409 is read the same way (`A4000`, `A4001`, `A2013`).
+- Docs: the native-till CORS sample allows the framework client's own request headers, and an Electron till passes
+  `credentials: "omit"` ([A till that is a native app](/docs/kiosk#a-till-that-is-a-native-app-headers)). A till that
+  copied the earlier sample should update its CORS answer.
+
 ## 1.0.0-rc.3 to 1.0.0-rc.4
 
 Access 1.0.0-rc.4 ships beside `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` 1.0.0-rc.4. It is
@@ -141,8 +534,8 @@ the framework's `$access` kiosk verbs still reach them through Access.
 - **Set `transaction: true` on Prisma's or Drizzle's adapter** for an Access server that runs the registry, so a push
   refused partway keeps nothing it had claimed.
 - **The audit log has new columns** with `audit: true` (`codeId`, `deviceName`, `approvalId`, `requesterId`, `subject`,
-  `expiresAt`, beside `deviceId` and `previousUserId`): run Better Auth's migration (`npx auth@~1.7.12 generate` or
-  `npx auth@~1.7.12 migrate`).
+  `expiresAt`, beside `deviceId` and `previousUserId`): run Better Auth's migration (`npx auth@~1.7.27 generate` or
+  `npx auth@~1.7.27 migrate`).
 - **Revoked and rotated keys** keep a `retired:<row id>` value in place of `null`. Nothing to migrate.
 - **The onboarding plugin** is new. Access finds it in `betterAuth.plugins` by its id. Off Prisma's adapter, name its
   tables (`onboardingStep`, `onboardingAttempt`, `onboardingInvite`) in `resources.authTables`

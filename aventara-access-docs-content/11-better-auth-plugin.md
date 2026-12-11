@@ -144,6 +144,10 @@ one claim, and the organization into another. Both must be declared in `policies
 - No active organization, no membership, or a role `roles` does not name gives neither claim.
 - Removing a member, or changing their role, changes their next token.
 - The bridge owns both claims: neither the user's field of the same name nor `policies.claimsOf` fills them.
+- The claim is one value, the session's: the first role in `roles` order the member holds. A rule on the `member`
+  table's `role` reads the stored rows instead, each a list of roles ([A membership's role is a
+  list](/docs/rules#a-memberships-role-is-a-list)), so a row role held through `memberships: { some: { role: "owner" } }`
+  holds for a member whose roles are `employee,owner` whatever the claim says.
 
 An organization role is that organization's, but the rules' roles are global. A rule on the bridged role alone would let
 an admin of one organization act on every organization's rows. Hold every grant on it to the organization: copy the
@@ -155,9 +159,8 @@ app decided:
 
 - `requireEmailVerificationOnInvitation` must be `true`. Better Auth's advisory
   [GHSA-fmh4-wcc4-5jm3](https://github.com/better-auth/better-auth/security/advisories/GHSA-fmh4-wcc4-5jm3) lets a
-  user whose email is not verified accept an invitation sent to that email without it. Better Auth fixed it in 1.7.16
-  (its advisory lists `>= 1.6.14, < 1.7.16`), and `npm audit` reports the affected 1.7.12 to 1.7.15 as clean because
-  the GitHub advisory database's entry is out of date. Access refuses the plugin without the flag on every version.
+  user whose email is not verified accept an invitation sent to that email without it. Better Auth's advisory lists `>= 1.6.14, < 1.7.16` as affected. Access runs on
+  1.7.27 and later, and refuses the plugin without the flag.
 - `allowUserToCreateOrganization` must be `false`, or a function that decides who may.
 - With `dynamicAccessControl` on, `roles` may map only the plugin's static roles.
 
@@ -251,7 +254,7 @@ export const auth = betterAuth({
 export const access = accessOf(auth);
 ```
 
-- The registry's tables are the plugin's schema, so `npx auth@~1.7.12 migrate` (or `generate` for an ORM's schema)
+- The registry's tables are the plugin's schema, so `npx auth@~1.7.27 migrate` (or `generate` for an ORM's schema)
   creates them beside Better Auth's. They are the tables `createAccess` uses, so the data moves with you if you switch.
 - Its routes are the plugin's endpoints under Better Auth's base path. A service reaches them only with its namespace's
   key in `x-access-key`. A session cookie or a token of the hub opens none of them.

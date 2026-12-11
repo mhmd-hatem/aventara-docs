@@ -54,6 +54,7 @@ Find a name, then follow the link to the page that defines it.
 | `resources` (`users`, `members`, `authTables`) | [Better Auth tables as Resources](/docs/auth-tables) |
 | `passwords` (`argon2id`, `legacyScrypt`) | [Passwords](/docs/passwords) |
 | `mcp` (`resource`, `openRegistration`), `audience` | [Agents over MCP](/docs/agents-mcp) |
+| `crossOrigin` | [Access on the API's own origin](/docs/hosts#access-on-the-apis-own-origin) |
 
 `aventaraAccess()` takes the same blocks, plus `organization` ([The organization bridge](/docs/better-auth-plugin#the-organization-bridge)).
 
@@ -61,9 +62,10 @@ Find a name, then follow the link to the page that defines it.
 
 | Member | Page |
 |---|---|
-| `handler`, `api`, `options`, `$Infer`, `policy`, `state`, `registry`, `client`, `mcp`, `beacon` | [createAccess](/docs/create-access#what-the-instance-holds) |
-| `client.verbs`: `signIn`, `signUp`, `signOut`, `resetPassword`, `me` | [The $access verbs](/docs/access-verbs) |
-| `kioskOf(access).listDevices()`, `revokeDevice()`, `setUserPin()` | [Kiosk mode](/docs/kiosk#your-servers-own-calls) |
+| `handler`, `api`, `options`, `$Infer`, `policy`, `state` (`{ headers, readOnly? }`, answering `{ me, device }`), `registry`, `client`, `mcp`, `beacon` | [createAccess](/docs/create-access#what-the-instance-holds) |
+| `client.verbs`: `signIn`, `signUp`, `signOut`, `resetPassword`, `me`, and the kiosk plugin's verbs (`switchUser`, `lock`, `setPin`, `enrollDevice`, `revokeDevice`) | [The $access verbs](/docs/access-verbs) |
+| `confirmPassword({ password, headers })` | [Confirming a password on the server](/docs/access-verbs#confirming-a-password-on-the-server) |
+| `kioskOf(auth).listDevices()`, `revokeDevice()`, `deviceOf()`, `setUserPin()`, `pinStatus()`, `issueDeviceEnrollmentCode()`, `listDeviceEnrollmentCodes()`, `revokeDeviceEnrollmentCode()`, `consumeApproval()`, `startBootstrap()`, `checkBootstrap()`, `setBootstrapPin()`, `finishBootstrap()` | [Kiosk mode](/docs/kiosk#your-servers-own-calls) |
 | `onboardingOf(auth).check` | [Onboarding](/docs/onboarding#your-servers-own-calls) |
 | `registry.createNamespace`, `rotateKey`, `revokeKey`, `assignResource`, `releaseResource`, `pushGuardrails` | [Registry](/docs/registry-and-cli) |
 | `authClient.access.can` | [The client plugin](/docs/better-auth-plugin#the-client-plugin) |

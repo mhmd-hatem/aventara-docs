@@ -19,14 +19,16 @@ one of them. These rules only narrow. `resources` decides which tables your rule
   `twoFactor`, `deviceCode`, and Access's own tables. A key that is off leaves its tables closed too.
 - An opened table is read as your rules grant. Writes are limited because a write through Aventara skips Better Auth's
   hooks, its cookie cache and its secondary storage. Change a name or an email through Better Auth's API.
-- `role` is a claim, so Access governs `user`'s `role` as `"write"` ([Governed fields](/docs/rules#governed-fields)):
-  an update grant sets it only when it names it. To let an admin set roles, add `.govern("User", { role: "write" })`
-  to your rules, which lets a grant name the field, and `fields: ["User.role"]` to that admin's update grant, ideally
-  with `where: { NOT: { id: me.id } }` so an admin cannot change their own role. Never name it in a grant for
-  `signedIn`, `anyone` or any role a user can reach on their own. Users edit their profile through Better Auth's
-  `/update-user`.
-- With `members: true`, `member`'s `role` is governed the same way: a create or update grant sets it only when it
-  names it. Name it only in an organization admin role's grant, held to `where: { organizationId: me.org }`.
+- `role` is a claim, so Access governs `user`'s `role` and `member`'s `role` as `"write"`
+  ([Governed fields](/docs/rules#governed-fields)): a create or update grant sets one only when it names it. To let an
+  admin set roles, add `.govern("User", { role: "write" })` to your rules, which lets a grant name the field, and
+  `fields: ["User.role"]` to that admin's grant, ideally with `where: { NOT: { id: me.id } }`. Never name it in a
+  grant for `signedIn`, `anyone` or a role users reach on their own. Name a member's role only in an organization
+  admin role's grant, held to `where: { organizationId: me.org }`.
+- A member's `role` is a list of roles, comma-joined, and the rules read it as one
+  ([A membership's role is a list](/docs/rules#a-memberships-role-is-a-list)). A create or update through Aventara
+  stores the list's form (role names, single commas, no whitespace, none twice, no capital letter) or is refused
+  with `A4002`, and every update of a membership is checked on the row it leaves.
 - `members: true` needs Better Auth's `organization()` plugin with `requireEmailVerificationOnInvitation: true`
   ([The organization bridge](/docs/better-auth-plugin#the-organization-bridge)).
 - `explain` and the audit log name a built-in deny `better-auth:<Resource>` (a closed table) or
@@ -91,8 +93,8 @@ export const authTables = {
 These checks run when `access.policy` is first read, which is when the framework is built.
 
 - A key whose tables Better Auth lacks, or that the rules' schema lacks, is refused with `ACCESS_RESOURCE_MISSING`: add
-  the plugin, or run `npx auth@~1.7.12 generate --yes` and regenerate the model.
+  the plugin, or run `npx auth@~1.7.27 generate --yes` and regenerate the model.
 - A grant on a closed table, or of a write the table never takes, is refused with `ACCESS_OPTIONS_INVALID`.
 
-The instance itself still builds, so `npx auth@~1.7.12 generate --yes` can load your configuration before the schema has the
+The instance itself still builds, so `npx auth@~1.7.27 generate --yes` can load your configuration before the schema has the
 tables.

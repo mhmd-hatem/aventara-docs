@@ -49,8 +49,8 @@ Each value was checked against the package. Where an option sets it, the option 
 
 | What | Value |
 |---|---|
-| Rate limit scope | `signIn`, `signUp`, `resetPassword` calls, with Better Auth's own `rateLimit` options |
-| Failures per target before a refusal | 10, each within 5 minutes of the one before. A success clears the count. |
+| Rate limit scope | `signIn`, `signUp`, `resetPassword` and `confirmPassword` calls, and every plugin verb that takes arguments, with Better Auth's own `rateLimit` options (by address, by default: 3 tries in 10 seconds on `/sign-in/*` and `/sign-up/*`; `window`/`max`, 100 in 10 seconds, on `/reset-password` and `/verify-password`). Only a plugin verb without arguments may be exempt (the kiosk's `lock`). |
+| Failures per target before a refusal | 10 on one route, each within 5 minutes of the one before (in the database or memory; with `secondaryStorage`, 5 minutes from the first failure, as your `increment` keeps its TTL). A success clears that route's count. The target is the email a call names, a reset's token, or (`confirmPassword`) the signed-in user, counted per route: `confirmPassword` and `signIn` failures never add up. Server calls only: browser sign-ins have Better Auth's per-address limit alone. With `customStorage` or memory storage the count is per server process. |
 | Refusal lasts | Until 5 minutes have passed |
 
 ## The registry
@@ -70,7 +70,7 @@ The kiosk plugin's (`@aventara/better-auth-kiosk`), set in `kiosk({ … })` ([Ki
 
 | What | Value | Set by |
 |---|---|---|
-| Idle timeout | 300 seconds. Whole seconds from 60 to 3600. | `idleTimeout` |
+| Idle timeout | 300 seconds. Whole seconds from 60 to 3600, or a function `({ user, session }) => seconds` read on every request (an answer outside 60 to 3600 refuses that request with `500 KIOSK_OPTIONS_INVALID` and ends no session, and so does every request from that till until its answer changes, lock, sign-out and the next PIN switch included). | `idleTimeout` |
 | Device credential | 32 random bytes, HTTP-only cookie, kept 400 days, `SameSite=Lax` | fixed |
 | Freshness of an enrolling session | Better Auth's `session.freshAge` (one day by default) | `session.freshAge` |
 | PIN length | 6 to 12 digits | fixed |
@@ -82,11 +82,14 @@ The kiosk plugin's (`@aventara/better-auth-kiosk`), set in `kiosk({ … })` ([Ki
 | Device enrollment code lifetime | 300 seconds. Whole seconds from 60 to 900. | `deviceEnrollmentCode.lifetime` |
 | Device enrollment codes per call | 1. From 1 to 10. | `deviceEnrollmentCode.batch` |
 | Supervisor approval lifetime | 60 seconds. Whole seconds from 10 to 300. | `approval.lifetime` |
+| First-run bootstrap lifetime | 900 seconds. Whole seconds from 60 to 3600; `false` turns the bootstrap calls off (`404`). | `bootstrap.lifetime` |
+| Recovering a till revoked for a reused credential | Within 30 days of the revocation, once. Off by default (`404 KIOSK_FEATURE_OFF`). | `recoverDevices` |
+| `pinStatus` users per call | Up to 500 | fixed |
 
 ## The audit log
 
 | What | Value |
 |---|---|
-| Anonymous refusal repeats | Folded once a minute for each origin and reason (and each route and target on a sign-in) |
+| Anonymous refusal repeats | Folded once a minute for each origin and reason (and each route and target on a sign-in; each route, reason and user on a refused second-factor code) |
 | Open windows at once | 10,000. Past that, the oldest is closed early. |
 | A failing sink or write | Does not fail the request. Better Auth's logger warns. |
