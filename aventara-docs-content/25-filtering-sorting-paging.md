@@ -262,6 +262,16 @@ await avClient.Post.find.many({ limit: 1000 });
 // AvValidationError A2009: { path: ["arguments","limit"], code: "V1014", message: "limit exceeds maxListLimit (250)." }
 ```
 
+The cap is checked at run time: the type of `limit` allows any number, so a call over it compiles and fails when it runs. It is the cap of the layer that makes the call, set under `limits` in [the configuration](/docs/limits-and-safety#changing-them):
+
+| Caller | Its `maxListLimit` |
+|---|---|
+| The generated client, HTTP | The client layer's: the root's `limits.maxListLimit` unless `client: { limits: { maxListLimit } }` sets its own. |
+| An MCP agent | The agent layer's, which starts from the client layer's. |
+| Server code: `framework.application`, `appTx`, a stage's `ctx` calls | The application layer's: the root's unless `application: { limits: { maxListLimit } }` sets its own. |
+
+The same cap holds for a nested to-many relation's `limit`. To read more rows than the cap, read them in pages (below), ordered by a unique field.
+
 ### limit and offset
 
 ```ts
