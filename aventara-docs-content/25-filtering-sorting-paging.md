@@ -266,11 +266,11 @@ The cap is checked at run time: the type of `limit` allows any number, so a call
 
 | Caller | Its `maxListLimit` |
 |---|---|
-| The generated client, HTTP | The client layer's: the root's `limits.maxListLimit` unless `client: { limits: { maxListLimit } }` sets its own. |
-| An MCP agent | The agent layer's, which starts from the client layer's. |
+| The generated client, HTTP, and in-process client calls (`framework.client`, `framework.serverClient`, `clientTx`, `serverClientTx`) | The client layer's: the root's `limits.maxListLimit` unless `client: { limits: { maxListLimit } }` sets its own. |
+| An MCP agent | The agent layer's: `agent: { limits: { maxListLimit } }` if set, else the layer it [extends](/docs/mcp#what-an-agent-can-reach-the-agent-layer) (the client layer by default). |
 | Server code: `framework.application`, `appTx`, a stage's `ctx` calls | The application layer's: the root's unless `application: { limits: { maxListLimit } }` sets its own. |
 
-The same cap holds for a nested to-many relation's `limit`. To read more rows than the cap, read them in pages (below), ordered by a unique field.
+The same cap holds for a nested to-many relation's `limit`. It bounds only a `limit` you send: a `find.many` without `limit` is not capped and answers every match. To read more rows than the cap, read them in pages (below), ordered by a unique field.
 
 ### limit and offset
 
