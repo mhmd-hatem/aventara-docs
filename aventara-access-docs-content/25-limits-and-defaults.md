@@ -49,8 +49,8 @@ Each value was checked against the package. Where an option sets it, the option 
 
 | What | Value |
 |---|---|
-| Rate limit scope | `signIn`, `signUp`, `resetPassword` and `confirmPassword` calls, and every plugin verb that takes arguments, with Better Auth's own `rateLimit` options (by address: 3 tries in 10 seconds on `/sign-in/*` and `/sign-up/*`; `window`/`max`, 100 in 10 seconds by default, on `/verify-password`). Only a plugin verb without arguments may be exempt (the kiosk's `lock`). |
-| Failures per target before a refusal | 10 on one route, each within 5 minutes of the one before. A success clears that route's count. The target is the email a call names, a reset's token, or (`confirmPassword`) the signed-in user, counted per route: `confirmPassword` and `signIn` failures never add up. Server calls only: browser sign-ins have Better Auth's per-address limit alone. With `customStorage` the count is per server process. |
+| Rate limit scope | `signIn`, `signUp`, `resetPassword` and `confirmPassword` calls, and every plugin verb that takes arguments, with Better Auth's own `rateLimit` options (by address, by default: 3 tries in 10 seconds on `/sign-in/*` and `/sign-up/*`; `window`/`max`, 100 in 10 seconds, on `/reset-password` and `/verify-password`). Only a plugin verb without arguments may be exempt (the kiosk's `lock`). |
+| Failures per target before a refusal | 10 on one route, each within 5 minutes of the one before (in the database or memory; with `secondaryStorage`, 5 minutes from the first failure, as your `increment` keeps its TTL). A success clears that route's count. The target is the email a call names, a reset's token, or (`confirmPassword`) the signed-in user, counted per route: `confirmPassword` and `signIn` failures never add up. Server calls only: browser sign-ins have Better Auth's per-address limit alone. With `customStorage` or memory storage the count is per server process. |
 | Refusal lasts | Until 5 minutes have passed |
 
 ## The registry

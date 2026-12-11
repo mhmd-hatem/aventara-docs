@@ -153,12 +153,13 @@ Each call is counted in two buckets, and refused when either is full:
   requests to the route do not share one budget; with the database, a secondary or a custom storage they do.
 - **By target and route**: the email the call names, a password reset's token, or (`confirmPassword`) the signed-in
   user, as its HMAC, counted separately for each route (`/sign-in/email`, `/sign-up/email`, `/reset-password`,
-  `/verify-password`). It counts failures: 10 on one route, each within 5 minutes of the one before, refuse that
+  `/verify-password`). It counts failures: 10 on one route, each within 5 minutes of the one before (in the database or memory; with
+  `secondaryStorage`, 5 minutes from the first failure, as your `increment` keeps its TTL), refuse that
   route's next try for that target, the right password too, until 5 minutes have passed. A success clears that
   route's count only. So wrong `confirmPassword` passwords do not lock the user's sign-in, and wrong sign-ins do not
   lock `confirmPassword`. Only server calls are counted here. A browser's sign-in through Better Auth's own route has
-  Better Auth's per-address limit only (3 tries in 10 seconds on `/sign-in/*`), with no per-account count. With
-  `customStorage`, which can count but not clear, the target's count is kept in each server process's memory, so on
+  Better Auth's per-address limit only (3 tries in 10 seconds on `/sign-in/*` by default), with no per-account count. With
+  `customStorage`, which can count but not clear, or with memory storage, the target's count is kept in each server process's memory, so on
   several instances each counts alone: use the database or `secondaryStorage`.
 
 A refused call throws Better Auth's own `429` (`TOO_MANY_REQUESTS`, with `X-Retry-After`), and the audit log records a
