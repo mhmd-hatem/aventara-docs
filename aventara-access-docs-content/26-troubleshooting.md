@@ -22,7 +22,7 @@ Code `ACCESS_BETTER_AUTH_VERSION`. Install Better Auth in the range: `npm instal
 
 ### The framework refuses Access before it listens
 
-The framework's configuration check refuses `access.client.verbs.signOut.result` with `CONFIG_INVALID_TYPE`. Access 1.0.0-rc.9 needs `@aventara/core` 1.0.0-rc.22 or later, whose `$access` verb table is open; an earlier framework refuses it at startup, and its types do not take it. Access declares no `@aventara/*` dependency, so your package manager does not move the framework for you. Move `@aventara/core` and the packages that host it to 1.0.0-rc.22 with Access, in one deploy ([Upgrading](/docs/upgrading)).
+The framework's configuration check refuses `access.client.verbs.signOut.result` with `CONFIG_INVALID_TYPE`. Access needs `@aventara/core` 1.0.0-rc.22 or later (from 1.0.0-rc.9), whose `$access` verb table is open; an earlier framework refuses it at startup, and its types do not take it. Access declares no `@aventara/*` dependency, so your package manager does not move the framework for you. Move `@aventara/core` and the packages that host it to 1.0.0-rc.22 with Access, in one deploy ([Upgrading](/docs/upgrading)).
 
 ### Access and the kiosk refuse each other
 

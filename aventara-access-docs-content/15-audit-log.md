@@ -97,7 +97,7 @@ Then `audit: { sink: auditSink }`.
 | Kind | What it is |
 |---|---|
 | `sign-in` | A session granted. It is logged once the request that made the session has answered with the session still there. With a second factor, that is the request that took the right code, not the password step. One session, one `sign-in`. `origin` is `client` through Access's routes and `application` when your server calls Better Auth's API. `impersonatedBy` is the admin's id for an impersonation. |
-| `sign-in-failed` | A route that starts a session refusing the caller. `route` is Better Auth's endpoint, `reason` the code it refused with. A failed kiosk PIN is one on `/kiosk/switch-user`, with the device's `deviceId`. A wrong password to `access.confirmPassword` is one on `/verify-password`, whose `target` is the HMAC of `userId:<id>`. |
+| `sign-in-failed` | A route that starts a session refusing the caller. `route` is Better Auth's endpoint, `reason` the code it refused with. A failed kiosk PIN is one on `/kiosk/switch-user`, with the device's `deviceId`. A wrong password to `access.confirmPassword` is one on `/verify-password`, whose `target` is the HMAC of `userId:<id>`. An OAuth callback refuses with a redirect to its error URL instead (see below). |
 | `second-factor-pending` | With Better Auth's `twoFactor()`: the password was right on `route` (`/sign-in/email`, `/sign-in/username`, `/sign-in/phone-number`) and two-factor asked for the code (`twoFactorRedirect`). No session yet. A trusted device skips the code, so its sign-in is a `sign-in` at once. |
 | `second-factor-failed` | Two-factor refused a code on `route` (`/two-factor/verify-totp`, `/two-factor/verify-otp`, `/two-factor/verify-backup-code`). `reason` is two-factor's code: `INVALID_CODE`, `INVALID_BACKUP_CODE`, `OTP_HAS_EXPIRED`, `TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE`, `ACCOUNT_TEMPORARILY_LOCKED` or `INVALID_TWO_FACTOR_COOKIE`. `userId` is the user the challenge is for, or `null` when the request brought no challenge that still stands. Another refusal on those routes (the onboarding plugin holding a user after the right code) is a `sign-in-failed`. |
 | `sign-out` | A session ended through `/sign-out` |
@@ -113,6 +113,29 @@ Then `audit: { sink: auditSink }`.
 - `target` on a refused sign-in is an HMAC-SHA-256 of the identifier the route reads (the email, the username, the phone
   number), keyed by Better Auth's secret. Every attempt on one identifier has the same target. The identifier itself is
   never kept.
+- An OAuth or SSO callback answers a refusal with a redirect to its error URL, `?error=<code>`, not with an error
+  status. That redirect is a `sign-in-failed` too, with `reason` the redirect's last `error` code (`access_denied` when
+  the user cancels at the provider, `state_mismatch`, `signup_disabled`, `account_not_linked`, `email_not_found`, ...).
+  A value that is not a code Better Auth or one of its plugins refuses with, nor an OAuth or OpenID Connect error code,
+  is kept as `unrecognized_error`: a callback URL may carry an `error` of its own, and the caller's text never becomes
+  the reason. A provider's own `error` (the callback's query) outside the OAuth and OpenID Connect authorization errors
+  is kept as `provider_error`; a state failure Better Auth finds before it reads the provider's `error` keeps its own
+  code, whatever `error` the request sent. The provider's `error_description` is free text and is never kept. The
+  callbacks are Better Auth's `/callback/:id` (social providers and `genericOAuth`) and `@better-auth/sso`'s
+  `/sso/callback/:providerId`, `/sso/callback` and `/sso/saml2/sp/acs/:providerId`. Any other route that starts a
+  session and refuses with such a redirect is logged the same way: the email verification link (`/verify-email`) and the
+  magic link (`/magic-link/verify`).
+- Not logged as refused sign-ins: a callback that signs the user in (a `sign-in`, whatever its redirect carries), the
+  `POST` a `form_post` provider sends to `/callback/:id` (it only bounces to the `GET`), a callback finishing a link a
+  signed-in user started through `/link-social` (success or refusal: an account change, not a sign-in; Access knows it
+  by the OAuth state `/link-social` handed out, for 10 minutes, in the server process that handed it out; a state
+  failure there is still logged, as the state came back without the browser that started the link), and a redirect on a
+  request Better Auth itself found signed in (`@better-auth/sso`'s assertion consumer on `GET`, `/verify-email`). A
+  session cookie a request merely carries hides nothing: a failed sign-in callback is logged whatever cookies come with
+  it.
+- On Better Auth's callback, `route` names the provider the browser came back from (`/callback/google`,
+  `/callback/okta`) when that id is one of your providers, and is `/callback/:id` for any other id, so a caller cannot
+  put a route of its own into the log. `@better-auth/sso`'s routes are logged as declared (`/sso/callback/:providerId`).
 - A request's admission is one decision event, however many rows it reads or writes. A row question adds an event only
   when the rules refuse that row. `scopeOf`, `fieldsOf` and `explain` log nothing.
 - An event holds no token, password, cookie, key or header, and no kiosk PIN, device credential or device enrollment

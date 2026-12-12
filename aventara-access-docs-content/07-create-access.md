@@ -165,10 +165,10 @@ Better Auth answers a sign-up that sends an `input: false` field by whether the 
 | `{ kind: "web" }` | Better Auth as you configured it. The default. |
 | `{ kind: "service" }` | Hands no caller a new session, and reads the principal from bearer tokens only |
 
-On the `service` profile, the routes that start a session answer `404`: `/sign-in/*`, `/sign-up/*`, the OAuth
-callbacks, and the plugins' routes that sign a user in. They are matched by Better Auth's endpoint path, whatever the
-URL's spelling. Any other route cannot create a session either, and no session cookie leaves `access.handler`. Your
-server's own calls to Better Auth's API with no request still sign users in.
+On the `service` profile, the routes that start a session answer `404`: `/sign-in/*`, `/sign-up/*`, the OAuth callbacks
+(`@better-auth/sso`'s OIDC and SAML ones too), and the plugins' routes that sign a user in. They are matched by Better
+Auth's endpoint path, whatever the URL's spelling. Any other route cannot create a session either, and no session cookie
+leaves `access.handler`. Your server's own calls to Better Auth's API with no request still sign users in.
 
 ## The plugins it installs
 
@@ -486,6 +486,64 @@ powers: `admin({ adminRoles: ["auth-admin"], roles: { "auth-admin": adminAc, use
 ["revoke"], user: ["ban"] })` may only end sessions and ban, once it is listed in `roles` beside the others (`roles: {
 "auth-admin": adminAc, ops, user: userAc }`, with `ops` that role). A user whose role is not in `roles` gets none of
 the plugin's routes.
+
+## Social and OIDC sign-in
+
+Better Auth's `socialProviders` (Google, GitHub, Apple, Microsoft and the rest) and its `genericOAuth()` plugin (any
+OAuth or OIDC provider) work under Access as they do without it. Their callbacks, and `@better-auth/sso`'s, start a
+session: the `service` profile answers them `404`, and the audit log records them. Access adds no option for them, and
+a few of Better Auth's choices are yours to make:
+
+- **Account linking.** Better Auth signs a provider's user in as the existing user with the same email when the
+  provider says the address is verified, or when the provider is listed in `account.accountLinking.trustedProviders`.
+  Do not list a `genericOAuth()` provider there unless it verifies addresses and its users cannot set their own: with
+  it listed, someone who registers a victim's address at that provider, before or after the victim signs up, signs in
+  as the victim. Keep `account.accountLinking.allowDifferentEmails` off (the default): on, a provider account at any
+  address can be linked to the signed-in user, so whoever holds a session for a moment can add a sign-in method of
+  their own that outlives it. Keep `requireLocalEmailVerified` at its default, `true`. Microsoft Entra ID reports a
+  verified address only through the `email_verified`, `verified_primary_email` or `verified_secondary_email` claims;
+  without them, its users' addresses count as not verified.
+- **An ID-token sign-in answers the session token.** `POST /sign-in/social` with `idToken` (a native app's Google or
+  Apple sign-in) signs the user in at once and returns the session's `token` in its JSON body; with `bearer()` that
+  token is a credential on its own. Never log that response, in the app or in a proxy. The audit log keeps no token.
+- **`confirmPassword` cannot confirm a user who has no password.** A user who signs in only through a provider has no
+  password, so `access.confirmPassword` refuses them (`400 INVALID_PASSWORD`), and each try counts as a wrong
+  password. Ask such a user to sign in again through their provider instead, and check that the session is new (its
+  `createdAt`) before the sensitive action.
+- **Organization invitations need a verified email.** Access requires `requireEmailVerificationOnInvitation: true`
+  (GHSA-fmh4-wcc4-5jm3), so a user whose provider reports no verified address (Microsoft Entra ID without the claims
+  above, a `genericOAuth()` provider that sends `email_verified: false`) cannot accept an invitation. Add such a user
+  from your server with the organization plugin's `addMember` instead.
+
+`/link-social` checks no session age: Better Auth asks only for a session there, where `/unlink-account` asks for one
+signed in within `session.freshAge` (a day by default). To ask the same before a sign-in method is added, refuse an
+older session in a `before` hook:
+
+```ts
+// src/link-social-fresh.hook.ts
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+
+/** `/link-social` only for a session signed in within `session.freshAge`: put it in `betterAuth.hooks.before`. */
+export const linkNeedsFreshSession = createAuthMiddleware(async (ctx) => {
+	if (ctx.path !== "/link-social") {
+		return;
+	}
+	const session = await getSessionFromCtx(ctx);
+	const freshAge = ctx.context.sessionConfig.freshAge * 1000;
+	if (
+		session !== null &&
+		freshAge !== 0 &&
+		Date.now() - new Date(session.session.createdAt).getTime() >= freshAge
+	) {
+		throw new APIError("FORBIDDEN", {
+			message: "Sign in again to link another account.",
+		});
+	}
+});
+```
+
+Then `hooks: { before: linkNeedsFreshSession }` in the `betterAuth` block (with `aventaraAccess()`, in your own
+`betterAuth({...})`). Better Auth takes one `before` hook: beside another of yours, call both from one middleware.
 
 ## Better Auth's tables
 

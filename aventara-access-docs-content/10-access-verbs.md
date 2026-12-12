@@ -117,11 +117,14 @@ export async function deleteAccountAction(password: string) {
 
 - It rejects with Better Auth's refusal: `401` without a session, `400 INVALID_PASSWORD` for a wrong password, and
   Better Auth's `429` when the rate limit refuses it.
-- It is under Access's rate limit on server calls, like `signIn`: by client address (Better Auth's
-  `rateLimit.window`/`max` for `/verify-password`, 100 tries in 10 seconds by default, or a `customRules` entry), and
-  by the user, whose 10 wrong passwords refuse the next try, the right one too, for 5 minutes, when the limit is on
-  (production by default); the count is `confirmPassword`'s own, apart from sign-in's. How long the lock really lasts
-  depends on the storage ([Rate limits on server calls](#rate-limits-on-server-calls)).
+- It is under Access's rate limit on server calls, like `signIn`, when the limit is on (`rateLimit.enabled`,
+  production by default): by client address, and by the user, whose 10 wrong passwords refuse the next try, the right
+  one too, for 5 minutes (see [below](#rate-limits-on-server-calls)). No built-in rule of Better Auth's covers
+  `/verify-password`, so its address rule is `rateLimit.window` and `max` (100 tries in 10 seconds by default, as on
+  `/reset-password`), unless a `customRules` entry names it; an entry that is `false`, or a function that answers
+  `false`, turns the address count off and leaves the count by user on. The count by user is
+  `confirmPassword`'s own: wrong passwords here never lock the user's sign-in, and failed sign-ins never lock
+  `confirmPassword`.
 - A wrong password is a `sign-in-failed` on `/verify-password` in the audit log, by the HMAC of the user's id, never the
   id or the password. A right one records nothing.
 - It opens no session, issues no token, does not extend the session it reads, and confirms the password only, never a
@@ -143,44 +146,53 @@ export async function deleteAccountAction(password: string) {
 Better Auth's rate limit runs in its router, which a call to its API skips. So Access limits the calls of `signIn`,
 `signUp`, `resetPassword` and `confirmPassword` itself, and every plugin verb that takes arguments, with Better Auth's
 own `rateLimit` options: on when they turn it on (`enabled`, production by default), with the rule Better Auth's router
-applies to the route, in the storage they name. A plugin can mark only a verb without arguments `rateLimitExempt` (the
+applies to the route, in the storage they name (`rateLimit.customStorage` when set, else `rateLimit.storage`). A
+plugin can mark only a verb without arguments `rateLimitExempt` (the
 kiosk's `lock`): its call is sent no body and only the headers it needs (`cookie`, `authorization`, `kiosk-device`,
 `origin`, `referer`, the `sec-fetch-*` headers, and `x-forwarded-host` and `x-forwarded-proto` when Better Auth's
 `advanced.trustedProxyHeaders` is on).
 
-The storage is `rateLimit.customStorage` when set, else `rateLimit.storage` (`"secondary-storage"`, the default with a
-`secondaryStorage`; `"database"`; or `"memory"`, the default without one, even with a database): a Prisma app's counts are kept in each process until you give
-Better Auth a `secondaryStorage` (it must implement `increment`) or set `rateLimit: { storage: "database" }` (see
-below for what the database does to the lockout).
-
 Each call is counted in two buckets, and refused when either is full. A `customRules` entry that is `false` for the
-route, or a function that answers `false`, turns both buckets off for that call, the count by target too, as
-`enabled: false` does. Turning off Better Auth's address rule for a route (because a proxy or CDN limits by address)
-therefore also turns off the per-account lockout on that route's server calls. To keep it while leaving address limits
-to the proxy, give the route a rule with a very large `max` instead of `false` (`{ window: 10, max: 1_000_000 }`):
-any rule that is not `false` leaves the count by target on.
+route, or a function that answers `false`, turns the address bucket off for that call, and only that one: the count by
+target stays on whenever the limit is on, so a route whose addresses a proxy limits can take `false` and keep its
+per-account lockout. Only turning the limit off (`rateLimit.enabled: false`) turns the count by target off; no
+`customRules` entry does.
 
-- **By client address**, read from the request's headers as Better Auth reads it (`advanced.ipAddress`). With
-  `disableIpTracking` there is no address bucket. In memory (`rateLimit.storage`'s default when there is no
-  `secondaryStorage`), a client's calls and its requests to the route do not share one budget; with the database, a
-  secondary or a custom storage they do.
+- **By client address**, read from the request's headers as Better Auth reads it (`advanced.ipAddress`), under the key
+  Better Auth's router uses for the route, with its rule for the route: by default 3 tries in 10 seconds on
+  `/sign-in/*` and `/sign-up/*`, and `rateLimit.window` and `max` (100 tries in 10 seconds by default) on
+  `/reset-password` and `/verify-password`, which have no built-in rule; a `customRules` entry changes either. With the
+  database, a secondary or a custom storage, a client's calls and its requests to the route share one budget; in memory
+  they do not, since Better Auth's memory store is its own. With `disableIpTracking` there is no address bucket.
 - **By target and route**: the email the call names, a password reset's token, or (`confirmPassword`) the signed-in
-  user, as its HMAC, counted separately for each route (`/sign-in/email`, `/sign-up/email`, `/reset-password`,
-  `/verify-password`). It counts failures: 10 on one route, each within 5 minutes of the one before (in memory; with
-  `secondaryStorage`, 5 minutes from the first failure, as your `increment` keeps its TTL; it must implement
-  `increment`), refuse that route's next try for that target, the right password too, until 5 minutes have passed
-  (with `secondaryStorage`, until 5 minutes after the first failure). With `secondaryStorage` the rate is the same:
-  10 failures per 5-minute window, though across the end of one window a burst of up to 19 fits in a few seconds. A
-  success clears that
-  route's count only. So wrong `confirmPassword` passwords do not lock the user's sign-in, and wrong sign-ins do not
-  lock `confirmPassword`. Only server calls are counted here. A browser's sign-in through Better Auth's own route has
-  Better Auth's per-address limit only (3 tries in 10 seconds on `/sign-in/*` by default), with no per-account count. A
-  plugin verb names no target: only its address is counted (the kiosk counts wrong PINs itself, per user and per
-  device, in the database). With `customStorage`, which can count but not clear, or with memory storage, the
-  target's count is kept in each server process's memory, so on several instances each counts alone: use
-  `secondaryStorage` there. With `rateLimit.storage: "database"`, Better Auth's router deletes every `rateLimit` row
-  older than its longest configured window (60 seconds by default) whenever one of its buckets resets, the target's
-  rows too: a lock then lasts about a minute, and failures more than a minute apart do not add up.
+  user, as its HMAC, counted apart for each route (`/sign-in/email`, `/sign-up/email`, `/reset-password`,
+  `/verify-password`). It counts failures: 10, each within 5 minutes of the one before, refuse that route's next try for
+  that target, the right password too, until 5 minutes have passed since the 10th. With `secondaryStorage` the 10
+  failures must fall within 5 minutes of the first (its counter's time to live is set once), and the 10th sets a lock
+  of its own that refuses the route for that target for 5 minutes from then. The rate is the same: 10 failures per
+  5-minute window, though across the end of one window a burst of up to 18 fits in a few seconds. A success clears that
+  route's count only. So wrong `confirmPassword` passwords never lock the user's sign-in, and failed sign-ins never
+  lock `confirmPassword`. A plugin verb names no target: only its address is counted (the kiosk counts wrong PINs
+  itself, per user and per device, in the database). Where the target's count is kept:
+  - `secondaryStorage`: shared by every server process. Use it for the per-account lockout on several instances. It
+    must implement `increment`: without it every limited call throws, as Better Auth's router does.
+  - `rateLimit: { storage: "database" }`: Better Auth's `rateLimit` table, shared by every server process. Whenever one
+    of its buckets resets, Better Auth's router deletes the table's rows older than the longest window it is
+    configured with (60 seconds by default). Access's plugin declares its 5 minutes to the router, as a rule that
+    matches no route and limits nothing, so the router keeps every row of the table, its own too, for at least 5
+    minutes. Access deletes its own rows once their 5 minutes have passed.
+  - Memory (`rateLimit.storage`'s default when there is no `secondaryStorage`, even with a database), and
+    `customStorage`, which can count but not clear: each server process's memory, so on several instances each counts
+    alone. It holds at most 100,000 targets, apart from the addresses; past that a lock that has ended goes first, then
+    the oldest target without a lock, and a live lock never goes. While every target held is locked, a new target's
+    try is refused until the nearest lock ends. Addresses are held apart, up to 100,000 too; past that an ended limit
+    goes first, then the oldest address under its limit, then the limit nearest its end, so a flood of addresses never
+    refuses a new one.
+
+Only server calls are counted by target. A browser's sign-in through Better Auth's own route has Better Auth's
+per-address limit only (3 tries in 10 seconds on `/sign-in/*` by default), with no per-account count. Guard that route
+with Better Auth's own means, such as its `captcha()` plugin. Adding `/sign-in/email` to `disabledPaths` is no fix: it
+takes the `signIn` verb out too.
 
 A refused call throws Better Auth's own `429` (`TOO_MANY_REQUESTS`, with `X-Retry-After`), and the audit log records a
 `sign-in-failed` with reason `rate-limited`. Give the server the client's address, as the
