@@ -27,10 +27,6 @@ The current release, published under the `rc` dist-tag (install with `@rc`). The
 - `AvCause.details` documents what is sent: plain JSON data of at most 1,000 characters and 16 levels. Anything else drops the whole value, and only the `diagnostics` sink is told, so send an amount as a string. Behaviour is unchanged.
 - The Prisma adapter's README says which failures a filter may answer as a busy database with `A2013`: `P2034` and PostgreSQL's `40001`, `40P01` and `55P03`, never `P1008` or the `SocketTimeout` kind.
 
-**CLI**
-
-- `aventara init` on an existing NestJS project now sets the advisory overrides `aventara new` sets inside Nest's own development tooling: `minimatch` under `@nestjs/cli`, and `inquirer` (which drops `tmp`) and `undici` under `@nestjs/mau`, each only when the project depends on that package. An override you already state is kept: one at a fixed release counts as set, and another version is a conflict, changed only when you confirm or pass `--yes`.
-
 **Agent skills**
 
 - The agent skill and the client skill say where a list's `limit` cap comes from: the client layer's `maxListLimit` for a client call, the agent layer's own (else the one of the layer it `extends`) for an MCP agent; the cap holds on a to-many relation in a `select` or `include` too, and bounds only a `limit` you send.
