@@ -16,6 +16,40 @@ matches the new release ([the CLI](/docs/registry-and-cli#a-services-commands)).
 1.0.0-rc.2 and earlier: on the way from 1.0.0-rc.1 to 1.0.0-rc.2, copy the skill out of
 `node_modules/@aventara/access/skill/` by hand, as that release's README says.
 
+## 1.0.0-rc.9 to 1.0.0-rc.10
+
+Move `@aventara/access`, `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` to 1.0.0-rc.10
+together. Access 1.0.0-rc.10 is tested with `@aventara/core` 1.0.0-rc.23 and `better-auth` 1.7.29, and still runs on
+`@aventara/core` 1.0.0-rc.22 or later; the `better-auth` range stays `~1.7.27`. The commands below move the framework
+to 1.0.0-rc.23 in the same deploy, the tested pairing; the framework's own `CHANGELOG.md` says what its release
+changes. Then run `npx --no-install avaccess skill` again.
+
+```sh
+npm install --save-exact @aventara/access@1.0.0-rc.10 @aventara/better-auth-kiosk@1.0.0-rc.10 @aventara/better-auth-onboarding@1.0.0-rc.10 @aventara/core@1.0.0-rc.23 @aventara/nest@1.0.0-rc.23 @aventara/prisma7-adapter@1.0.0-rc.23 @aventara/build@1.0.0-rc.23
+# or, with pnpm:
+pnpm add --save-exact @aventara/access@1.0.0-rc.10 @aventara/better-auth-kiosk@1.0.0-rc.10 @aventara/better-auth-onboarding@1.0.0-rc.10 @aventara/core@1.0.0-rc.23 @aventara/nest@1.0.0-rc.23 @aventara/prisma7-adapter@1.0.0-rc.23 @aventara/build@1.0.0-rc.23
+```
+
+On Next.js, take `@aventara/next@1.0.0-rc.23` in place of `@aventara/nest`; with `mcp`, add `@aventara/mcp@1.0.0-rc.23`,
+and move each frontend's `@aventara/client` to 1.0.0-rc.23.
+
+- **The per-account lockout on server calls** ([Rate limits](/docs/access-verbs#rate-limits-on-server-calls)) now holds in every storage.
+  - A `rateLimit.customRules` entry that is `false` for a route, or a function that answers `false`, turns off the
+    per-address count only. The count by target stays on; only `rateLimit.enabled: false` turns it off. If you relied
+    on `false` to turn the lockout off, turn the limit off instead.
+  - With `rateLimit: { storage: "database" }`, a lock lasts its 5 minutes (it lasted about a minute) and failures more
+    than a minute apart add up. Better Auth's router now keeps the `rateLimit` table's rows, its own too, for at
+    least 5 minutes.
+  - With `secondaryStorage`, the 10th failure also sets a lock key that refuses the target for 5 minutes from then,
+    and `X-Retry-After` is the time the lock has left.
+- **The audit log** records a refused OAuth or SSO sign-in on Better Auth's callback routes as `sign-in-failed`, with
+  the redirect's `error` code as `reason`, and names the provider in `route` (`/callback/google`, not `/callback/:id`).
+  A query that grouped rows by `route === "/callback/:id"` matches the `/callback/` prefix instead.
+- **The `service` profile** answers `@better-auth/sso`'s sign-in routes `404` before they run, and no longer logs an
+  empty `ERROR` line for a refused route when `logger.level` is set.
+- **Pi Network sign-in** is a new plugin, `@aventara/better-auth-pi` ([Pi Network sign-in](/docs/pi-network)); install it
+  at the same release when you want it. `npx --no-install avaccess skill pi` writes its skill.
+
 ## 1.0.0-rc.8 to 1.0.0-rc.9
 
 Access 1.0.0-rc.9 needs `@aventara/core` 1.0.0-rc.22 or later, whose `$access` verb table is open: the framework names

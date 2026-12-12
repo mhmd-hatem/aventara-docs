@@ -78,18 +78,38 @@ A refused request is answered `403 A4002` by the framework. Every decision can g
 
 ## Status and requirements
 
-Access `1.0.0-rc.9` is a release candidate of 1.0. Its public API can still change before the stable release.
+Access `1.0.0-rc.10` is a release candidate of 1.0. Its public API can still change before the stable release.
 
 | | Version |
 |---|---|
-| `@aventara/access` | `1.0.0-rc.9` |
-| `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` | `1.0.0-rc.9`, beside it (move the three together) |
-| Aventara framework (`@aventara/core` and the packages that host it) | `1.0.0-rc.22` or later (tested on `1.0.0-rc.22`). An earlier framework refuses Access 1.0.0-rc.9 before it listens. |
+| `@aventara/access` | `1.0.0-rc.10` |
+| `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding`, `@aventara/better-auth-pi` | `1.0.0-rc.10`, beside it (move them together) |
+| Aventara framework (`@aventara/core` and the packages that host it) | `1.0.0-rc.22` or later (tested on `1.0.0-rc.23`). An earlier framework refuses Access before it listens. |
 | Better Auth | `~1.7.27` (1.7.27 or a later 1.7 patch; tested on 1.7.29) |
 | Node.js | `^22.23.4 \|\| >=24.22.1` |
 
 Access has no dependency on the framework, so your package manager will not move the framework for you: its engine and
 its instance fit the framework's types by shape. [Installation](/docs/installation) has the full list.
+
+## What changed in 1.0.0-rc.10
+
+Released beside `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` `1.0.0-rc.10`, and with the first
+release of `@aventara/better-auth-pi`. Tested with `@aventara/core` `1.0.0-rc.23` and `better-auth` 1.7.29; it still
+runs on `@aventara/core` 1.0.0-rc.22 or later. [Upgrading](/docs/upgrading) has the steps; the package's
+`CHANGELOG.md` lists everything.
+
+- The per-account lockout on server calls ([Rate limits on server calls](/docs/access-verbs#rate-limits-on-server-calls))
+  now holds in every storage: with `rateLimit.storage: "database"` a lock lasts its 5 minutes (it lasted about a
+  minute), with `secondaryStorage` the 10th failure locks the target for 5 minutes from then, and in memory a flood of
+  new addresses or targets can no longer drop a live lock. A `customRules` entry that is `false` turns off the
+  per-address count only; the lockout stays on unless `rateLimit.enabled` is `false`.
+- The audit log records a refused OAuth or SSO sign-in (Better Auth's callback redirects to its error URL) as
+  `sign-in-failed`, and names the provider in `route` (`/callback/google`) ([Audit log](/docs/audit-log)).
+- `@better-auth/sso`'s sign-in routes start a session for Access: the `service` profile answers them `404`, and no
+  longer logs an empty `ERROR` line for a refused route. New: a [Social and OIDC sign-in](/docs/create-access#social-and-oidc-sign-in)
+  section on account linking, ID-token sign-ins and `/link-social`.
+- New plugin: [Pi Network sign-in](/docs/pi-network), `@aventara/better-auth-pi`, for any Better Auth app, with or
+  without Access. `npx --no-install avaccess skill pi` writes its agent skill.
 
 ## What changed in 1.0.0-rc.9
 

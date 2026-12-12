@@ -14,14 +14,14 @@ You need Node.js `^22.23.4 || >=24.22.1` and a PostgreSQL database. For Next.js,
 ## 1. Create the app and install Access
 
 ```sh
-npx @aventara/cli@1.0.0-rc.22 new notes-api --orm prisma7 --db postgresql --package-manager npm
+npx @aventara/cli@1.0.0-rc.23 new notes-api --orm prisma7 --db postgresql --package-manager npm
 cd notes-api
 npm install --save-exact @aventara/access@rc better-auth@1.7.29
 ```
 
 `1.7.29` is the Better Auth release Access is tested with; a later 1.7 patch runs too. Name one exact
-version: given a range (`better-auth@~1.7.27`), pnpm records a range even with `--save-exact`. Access 1.0.0-rc.9 needs
-the framework at 1.0.0-rc.22 or later, which is what this `aventara new` writes.
+version: given a range (`better-auth@~1.7.27`), pnpm records a range even with `--save-exact`. Access needs
+the framework at 1.0.0-rc.22 or later; this `aventara new` writes 1.0.0-rc.23, the release it is tested on.
 
 npm 11 may print `npm warn install-scripts ... @prisma/engines, prisma ... not yet covered by allowScripts` after the install. It is expected, and the install still works.
 

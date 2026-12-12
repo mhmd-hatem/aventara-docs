@@ -140,7 +140,7 @@ address, since the key travels in a header. The CLI follows no redirect.
 | `avaccess diff [<from> [<to>]] [--namespace <ns>]` | Names the rules that changed between two revisions: `lock`, `head`, a hash, or its first seven or more hex digits. The default, `lock` to `head`, is what a pull would bring. The namespace is `--namespace`, else the lock's. |
 | `avaccess generate`, `avaccess schema` | The generated client ([The generated client](/docs/generated-client)) |
 | `avaccess serve` | The standalone server ([The standalone server](/docs/standalone-server)) |
-| `avaccess skill [<name>...] [--force]` | Writes the installed package's agent skill to `.claude/skills/aventara-access/` and its section of `AGENTS.md`, each optional skill named (`kiosk` and `onboarding` from their installed plugins, `registry`, `mcp`, `server` and `service-client` from Access), and refreshes the optional ones already written; [Installation](/docs/installation#ai-agents) says what it keeps and what it refuses |
+| `avaccess skill [<name>...] [--force]` | Writes the installed package's agent skill to `.claude/skills/aventara-access/` and its section of `AGENTS.md`, each optional skill named (`kiosk`, `onboarding` and `pi` from their installed plugins, `registry`, `mcp`, `server` and `service-client` from Access), and refreshes the optional ones already written; [Installation](/docs/installation#ai-agents) says what it keeps and what it refuses |
 
 Exit codes: `0` done, `1` the check failed or the registry refused, `2` the command could not run.
 

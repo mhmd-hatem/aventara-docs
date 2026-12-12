@@ -201,7 +201,7 @@ update a reference to one of them that no read grant reaches for that role:
 (node:4242) [ACCESS_REFERENCE_UNREADABLE] AventaraAccessWarning: dm may write Member.profileId, Note.authorId and Character.ownerId, references to Resource "Profile", but no read grant on "Profile" reaches dm. …
 ```
 
-The warning comes when the framework starts (`@aventara/core` `1.0.0-rc.10` or later), not when the rules compile:
+The warning comes when the framework starts, not when the rules compile:
 `.contract()`, `.engine()` and `avaccess push` print nothing, since only your app's configuration says which Resources
 it serves. A reference to a Resource the app hides is not held, so it is not warned about. A service that does not run
 on Aventara (a generated client, the standalone server) holds no reference and gets no warning.
@@ -219,7 +219,7 @@ about. A reference to a foreign Resource is not either: see below. Each warning 
 
 A foreign Resource ([Beacons and `foreign`](/docs/beacons-and-foreign)) is read in conditions and never granted on, so
 no caller reads a row of it, and Aventara cannot hold a reference to it to the rows the caller may read. The engine
-lists the rules' foreign Resources in `unheld` (`@aventara/core` `1.0.0-rc.10` or later), and Aventara does not hold a
+lists the rules' foreign Resources in `unheld`, and Aventara does not hold a
 reference to them: the write grant alone decides which row may be linked. A chat `Room` that holds the `campaignId` of
 a `Campaign` the campaign service owns is linked to whatever campaign the grant allows. So constrain the link through
 the relation: a `where` on a create grant, an `after` on an update grant (an update grant's `where` is checked on the

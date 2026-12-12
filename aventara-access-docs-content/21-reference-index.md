@@ -19,6 +19,7 @@ Find a name, then follow the link to the page that defines it.
 | `@aventara/access/standalone` | `serve` | [Hosts](/docs/hosts#standalone) |
 | `@aventara/better-auth-kiosk` | `kiosk`, `kioskOf` | [Kiosk mode](/docs/kiosk) |
 | `@aventara/better-auth-onboarding` | `onboarding`, `onboardingOf` | [Onboarding](/docs/onboarding) |
+| `@aventara/better-auth-pi` | `piNetwork`, `piNetworkClient` (from `/client`) | [Pi Network sign-in](/docs/pi-network) |
 | `avaccess` | `push`, `pull`, `verify`, `status`, `diff`, `keys`, `generate`, `schema`, `serve`, `skill` | [CLI reference](/docs/cli-reference) |
 
 ## The rules builder

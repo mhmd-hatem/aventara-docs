@@ -14,7 +14,7 @@ Access goes into an Aventara app. Create one with the Aventara CLI, then add Acc
 | | Supported |
 |---|---|
 | Node.js | `^22.23.4 \|\| >=24.22.1` |
-| Aventara framework | `1.0.0-rc.22` or later: tested on it. An earlier framework refuses Access 1.0.0-rc.9 before it listens. |
+| Aventara framework | `1.0.0-rc.22` or later; tested on `1.0.0-rc.23`. An earlier framework refuses Access before it listens. |
 | Better Auth | `~1.7.27`: 1.7.27 or any later 1.7 patch. Tested on 1.7.29. |
 | Package type | ESM (`"type": "module"`) |
 
@@ -27,7 +27,7 @@ package manager will not move the framework for you. Keep `@aventara/core` and t
 ## Create the app
 
 ```sh
-npx @aventara/cli@1.0.0-rc.22 new <app> --orm prisma7 --db postgresql
+npx @aventara/cli@1.0.0-rc.23 new <app> --orm prisma7 --db postgresql
 cd <app>
 ```
 
@@ -65,19 +65,20 @@ Everything but `@aventara/access` is an optional peer, so install only what the 
 
 | Package | Range | You need it for |
 |---|---|---|
-| `@aventara/access` | `1.0.0-rc.9` (`@rc`) | Everything |
+| `@aventara/access` | `1.0.0-rc.10` (`@rc`) | Everything |
 | `better-auth` | `~1.7.27` | `createAccess`, `aventaraAccess()` and everything built on them. The engine alone (`definePolicies`, `createAccessEngine`) works without it, and type-checks without it with `skipLibCheck: false`. |
 | `@better-auth/oauth-provider` | `~1.7.27` | [Agents over MCP](/docs/agents-mcp), and one audience per service |
 | `@better-auth/cimd` | `~1.7.27` | Agent clients that register by a metadata document URL |
 | `@node-rs/argon2` | `2.2.2`, exact | Password and PIN hashing on Node.js 22 only. Node.js 24.7.0 and later has `crypto.argon2` and never loads it. |
 
-Two Better Auth plugins ship beside Access, at the same version. Each is a Better Auth plugin of its own that any Better Auth app can use, with or without Access, and needs only `better-auth` `~1.7.27`. Move them with Access: Access 1.0.0-rc.9 and the kiosk 1.0.0-rc.9 each refuse
+Three Better Auth plugins ship beside Access, at the same version. Each is a Better Auth plugin of its own that any Better Auth app can use, with or without Access, and needs only `better-auth` `~1.7.27`. Move them with Access: Access and the kiosk each refuse
 the other's earlier release.
 
 | Package | Range | You need it for |
 |---|---|---|
-| `@aventara/better-auth-kiosk` | `1.0.0-rc.9` (`@rc`) | Shared tills with staff switching by PIN ([Kiosk mode](/docs/kiosk)) |
-| `@aventara/better-auth-onboarding` | `1.0.0-rc.9` (`@rc`) | Holding users at the door until they finish what your app asks ([Onboarding](/docs/onboarding)). It also needs the `@better-auth/utils` Better Auth brings (`^0.5.0`). |
+| `@aventara/better-auth-kiosk` | `1.0.0-rc.10` (`@rc`) | Shared tills with staff switching by PIN ([Kiosk mode](/docs/kiosk)) |
+| `@aventara/better-auth-onboarding` | `1.0.0-rc.10` (`@rc`) | Holding users at the door until they finish what your app asks ([Onboarding](/docs/onboarding)). It also needs the `@better-auth/utils` Better Auth brings (`^0.5.0`). |
+| `@aventara/better-auth-pi` | `1.0.0-rc.10` (`@rc`) | Signing Pioneers in with Pi Network ([Pi Network sign-in](/docs/pi-network)). It also needs the `@better-auth/core` Better Auth brings (`~1.7.27`). |
 
 Install the agent packages, with `@better-auth/core`, at the `better-auth` version the app has. Each `@better-auth/*`
 release needs the `better-auth` and `@better-auth/core` of its own version or later, and without `@better-auth/core`
@@ -165,7 +166,7 @@ installed (`--no-install`, so npx never fetches a package of that name from the 
 ```sh
 npx --no-install avaccess skill
 #   wrote .claude/skills/aventara-access/
-#   optional: kiosk onboarding registry mcp server service-client
+#   optional: kiosk onboarding pi registry mcp server service-client
 #   add with: npx --no-install avaccess skill <name>...
 
 npx --no-install avaccess skill kiosk mcp
@@ -175,8 +176,8 @@ npx --no-install avaccess skill kiosk mcp
 
 The base skill always goes to `.claude/skills/aventara-access/`, and an Access section to `AGENTS.md` (created when
 there is none) points other agents to it and tells them which optional skill to add for which task. The optional ones
-are written only when named: `kiosk` and `onboarding` from the installed `@aventara/better-auth-kiosk` and
-`@aventara/better-auth-onboarding`, and `registry`, `mcp`, `server` and `service-client` from Access
+are written only when named: `kiosk`, `onboarding` and `pi` from the installed `@aventara/better-auth-kiosk`,
+`@aventara/better-auth-onboarding` and `@aventara/better-auth-pi`, and `registry`, `mcp`, `server` and `service-client` from Access
 (`.claude/skills/aventara-access-<name>/`). A name that is no skill, or a plugin the project has not installed, is
 refused, and nothing is written. Run it again after you upgrade Access or a plugin: it refreshes every skill already
 written, removes the files a new release dropped, keeps a file you changed (with a warning) unless `--force`, and says
