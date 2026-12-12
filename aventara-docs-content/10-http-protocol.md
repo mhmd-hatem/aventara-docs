@@ -108,7 +108,7 @@ The full tables with typical causes and fixes are on [Error codes](/docs/error-c
 | `A2010` | PAYLOAD_TOO_LARGE | 413 | The decoded body exceeds `maxRequestBytes`. |
 | `A2011` | UNSUPPORTED_MEDIA_TYPE | 415 | Not `application/json`, or an unsupported `Content-Encoding`. |
 | `A2012` | METHOD_NOT_ALLOWED | 405 | Wrong method; `Allow` header included. |
-| `A2013` | CONCURRENT_MODIFICATION | 409 | A competing writer reached the state first; the write that conflicted was not made. Retryable: never answered once a `ctx` write of the request has committed outside the transaction its failure rolls back. |
+| `A2013` | CONCURRENT_MODIFICATION | 409 | A competing writer reached the state first; the write that conflicted was not made. Retryable: never answered once a `ctx` write of the request has committed outside the transaction its failure rolls back, or failed outside any transaction in a way that may have saved it (`A3001`, `A3002`). |
 | `A2015` | TOO_MANY_REQUESTS | 429 | The `state` rejected with a 429 (an authentication library's rate limit). Back off before retrying; no `Retry-After` header is sent. |
 | `A3000` | INTERNAL_ERROR | 500 | Unexpected server failure. |
 | `A3001` | ADAPTER_ERROR | 500 | A sanitized database or ORM failure. |

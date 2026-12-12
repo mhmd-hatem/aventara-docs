@@ -33,7 +33,7 @@ section: about
 
 **Directive.** A `$`-prefixed key that acts on a value instead of assigning it: scalar directives (`$increment`, `$decrement`, `$multiply`, `$divide`, `$push`, `$unset`) and relation directives (`$create`, `$connect`, `$connectOrCreate`, `$disconnect`, `$set`, `$update`, `$delete`, `$upsert`). Directives apply to writes, never reads.
 
-**Discovery artifact.** The file `aventara:prepare` writes (`src/generated/aventara/discovery.artifact.ts`) describing your Prisma schema to the adapter. Regenerate it whenever the schema changes.
+**Discovery artifact.** The file `aventara:prepare` writes (`src/generated/aventara/discovery.artifact.ts`, with its types beside it in `discovery.artifact.types.ts`) describing your Prisma schema to the adapter. Regenerate it whenever the schema changes.
 
 **Adapter description.** The adapter's passive facts, stated with no database client: the model, the driver's transaction capability, the referential actions and the computed fields. `describePrismaAdapter({ discovery, provider, driver })` returns it (the scaffold's `src/aventara.adapter.ts`). `aventara-build` compiles the Contracts from it, and `createPrismaAdapter({ ...description, client })` builds the adapter from it. See [Configuration](/docs/configuration#adapter).
 

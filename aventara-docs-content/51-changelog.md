@@ -7,11 +7,38 @@ section: about
 
 # Changelog
 
-`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth and `1.0.0-rc.22` is the twentieth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth, `1.0.0-rc.22` the twentieth and `1.0.0-rc.23` is the twenty-first (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+
+## 1.0.0-rc.23
+
+The current release, published under the `rc` dist-tag (install with `@rc`). The discovery artifact and `config-facts.generated.ts` each get a types file beside them, so a project with `declaration: true` builds at any schema size; SQLite's busy error through better-sqlite3 answers `A2013`; and a `ctx` write whose outcome is unknown costs the request its `A2013`. Upgrading from 1.0.0-rc.22: see [Upgrading](/docs/upgrading#from-100-rc22-to-100-rc23).
+
+**Generated files**
+
+- The discovery artifact now builds with `declaration: true` (the NestJS scaffold's setting) at any schema size. A large schema (81 models, a 1.47 MB artifact) failed `tsc` and `nest build` with TS7056 at `discoveredModel`. The generate step now writes each part's type out, into a second file beside the artifact: `<name>.types.ts` (`discovery.artifact.types.ts` in a scaffolded project). The artifact imports it with `import type`, so tools that run TypeScript directly (jiti under `aventara:prepare`, tsx, Node's type stripping) never read it, and loading the artifact takes as long as before. `AvModel` is still exported by the artifact, with the same type; the other names in the types file are internal to the two files. Commit or ignore the two files together. An artifact written by the previous version still loads; run `aventara:prepare` to rewrite it.
+- The generate step refuses to write the types file over a file it did not write (one without its generated banner), naming it; its own file checked out with CRLF line endings (`core.autocrlf=true`) is still its own and is rewritten. For `@aventara/prisma7-adapter/generate`: `PrismaGenerateResult` gains `typesFile` and `typesSource`, and a custom `PrismaGenerateToolchain.writeArtifact` is called for both files, the types file first.
+- `config-facts.generated.ts` builds with `declaration: true` at any size too: `aventara-build` writes its type, and `AvConfigFacts`, into `config-facts.types.generated.ts` beside it, which it imports with `import type` and re-exports `AvConfigFacts` from. `AvConfigFacts` is unchanged under `strictNullChecks`. `aventara-build --check` checks both files, names both when they are up to date, and fails until `aventara:prepare` runs once after the upgrade.
+- A reason written into a generated file's comment ("Not read: …") no longer ends the comment early when it holds a carriage return, U+2028 or U+2029.
+
+**Errors and transactions**
+
+- Apps on SQLite through better-sqlite3 (`@prisma/adapter-better-sqlite3`) now get `A2013` (409, "retry") for a busy database where they got `A3001` (500): a statement that waited for another connection's write lock past the driver's busy timeout never ran, so nothing was saved. The adapter reads Prisma's `P1008` (`P2010` for a raw `$sql` statement) with an `originalCode` starting `SQLITE_BUSY`, so a filter needs no `SQLITE_BUSY` rule of its own. A bare `P1008`, PostgreSQL's socket timeout and a closed connection (`P1017`) stay `A3001`, because their write may have committed. On D1 a busy error is not read and stays `A3001`.
+- A write a stage makes through `ctx` outside any transaction now counts as saved when it fails in a way that may have saved it: a `ctx` call or `ctx.$sql` statement outside any transaction that fails `A3001` or `A3002` (counted even when it wrote nothing), or a `ctx.$transaction` whose `COMMIT` fails (`A3002`) after its work resolved. Before, a stage that caught such a failure and carried on left the request free to answer `A2013` ("nothing was saved") when a later write conflicted, though the first write may have been saved with only the reply lost. A refusal the Adapter classified (such as `A2008`), a `ctx.$transaction` whose work threw and one that never opened still leave `A2013` open. The error catalog's `A2013` entry says so ([Error codes](/docs/error-codes#a2013)).
+- `AvCause.details` documents what is sent: plain JSON data of at most 1,000 characters and 16 levels. Anything else drops the whole value, and only the `diagnostics` sink is told, so send an amount as a string. Behaviour is unchanged.
+- The Prisma adapter's README says which failures a filter may answer as a busy database with `A2013`: `P2034` and PostgreSQL's `40001`, `40P01` and `55P03`, never `P1008` or the `SocketTimeout` kind.
+
+**Agent skills**
+
+- The agent skill and the client skill say where a list's `limit` cap comes from: the client layer's `maxListLimit` for a client call, the agent layer's own (else the one of the layer it `extends`) for an MCP agent; the cap holds on a to-many relation in a `select` or `include` too, and bounds only a `limit` you send.
+- The stages reference says where each stage runs in a transaction, how to check an approval that depends on an amount the server recomputes (consume it inside the transaction with a compare-and-set write), and that a Resource transaction interceptor calling `next()` twice answers `A3002`. The CLI's README and skill list the two new generated files.
+
+**Internal**
+
+- Duplicated constants and guards inside a package now have one copy, and internal modules export less. No change in behaviour or public API; every entry point exports what it did, and the generated client is byte for byte the same.
 
 ## 1.0.0-rc.22
 
-The current release, published under the `rc` dist-tag (install with `@rc`). A `ctx` call made after its request was answered is refused, `$access` offers the verbs your access provider declares, and `aventara-build` refuses an `@aventara/core` of another version. Upgrading from 1.0.0-rc.21: see [Upgrading](/docs/upgrading#from-100-rc21-to-100-rc22).
+A `ctx` call made after its request was answered is refused, `$access` offers the verbs your access provider declares, and `aventara-build` refuses an `@aventara/core` of another version. Upgrading from 1.0.0-rc.21: see [Upgrading](/docs/upgrading#from-100-rc21-to-100-rc22).
 
 **Stages**
 
