@@ -71,6 +71,8 @@ npx @aventara/cli@rc new my-app --host next --yes -- --tailwind
 
 Runs `create-next-app@16 <name> --ts --app --src-dir --import-alias "@/*" --use-<npm|pnpm> --skip-install`, then `aventara init`'s steps over the new app, then the install and the commit. create-next-app asks its own questions on your terminal. With `--yes` it takes its defaults (it is given `--yes` too), which is also what a run without a terminal needs. Its own flags go after `--`, passed as they are. `--skip-git` becomes its `--disable-git`. `--host` defaults to `nest`. What it writes is on [Next.js host](/docs/nextjs-host#what-it-writes).
 
+`create-next-app@16` installs the newest Next.js 16. `AVENTARA_NEXT_VERSION` set to a create-next-app version runs that one instead: `AVENTARA_NEXT_VERSION=16.4.6 npx @aventara/cli@rc new my-app --host next` runs `create-next-app@16.4.6`, which installs `next` 16.4.6. Keep it inside `@aventara/next`'s range, `>=16.4.5 <17`.
+
 ### aventara init
 
 Runs inside an existing NestJS 12 or Next.js 16 project. It tells them apart by `package.json`: `@nestjs/core` is NestJS, `next` is Next.js. A project that depends on both, or on neither, is refused in one sentence, with nothing written. See [Add to an existing project](/docs/existing-project) for NestJS. A Next.js app must use `next` 16.4.5 or later, the App Router under `src/app/`, map `@/*` to `./src/*` in `tsconfig.json` (create-next-app writes both) and have no ORM yet; see [Next.js host](/docs/nextjs-host#add-it-to-an-existing-app). On a `next` below 16.4.5, `init` refuses before writing anything, names the version it found and prints the upgrade command in your package manager (for example `npm install next@^16.4.5`, or `pnpm add next@^16.4.5` under pnpm); nothing is written.

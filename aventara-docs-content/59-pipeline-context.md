@@ -180,6 +180,35 @@ A stage written inline in `createFramework({ ... })`, or in a [`defineResource`]
 
 One fact of the configuration does reach it: which fields `compute.create` fills. A ctx call runs the root's compute and the `application` overlay's, so a ctx create may leave out a field either of them fills, in its `data`, an upsert's `create` and a nested create. `aventara-build` reads those fields from your configuration's type (the same statement the guards and pipes are typed with, above), so run `aventara:prepare` after changing a compute stage. A field that only the `client` or `agent` overlay computes is still required: that compute does not run for a ctx call. Without the generated statement (a model you typed by hand), every required field stays required.
 
+### One hook on several operations
+
+`ctx.$args`, `ctx.$write` and `ctx.$written` are typed where a stage is written on one variant. A stage declared once, `AvAfterHook<Model>`, and registered on two operations reads them as `unknown`. Share the logic instead: a function over `ctx: AvContext<Model>` and the values it needs, called from a one-line hook on each variant, where `ctx.$written` is typed:
+
+```ts
+// src/resources/like.resource.ts
+import { type AvContext, defineResource } from "@aventara/core";
+import { discovery } from "../generated/aventara/discovery.artifact.js";
+
+type Model = typeof discovery.model;
+
+async function recountLikes(ctx: AvContext<Model>, likeId: number) {
+  const like = await ctx.Like.find.unique({ where: { id: likeId }, select: ["postId"] });
+  const likeCount = await ctx.Like.find.count({ where: { postId: like.postId } });
+  await ctx.Post.update.unique({ where: { id: like.postId }, data: { likeCount }, select: ["id"] });
+}
+
+export const like = defineResource<Model>()("Like", {
+  operations: {
+    create: {
+      one: { forceTransaction: true, pipelines: { hooks: { after: [(_like, ctx) => recountLikes(ctx, ctx.$written.id)] } } },
+    },
+    update: {
+      unique: { forceTransaction: true, pipelines: { hooks: { after: [(_like, ctx) => recountLikes(ctx, ctx.$written.id)] } } },
+    },
+  },
+});
+```
+
 ### The configuration's definitions
 
 A stage's types cannot read the configuration they are written in, so `aventara-build` writes what the root's field definitions make of your model into `src/generated/aventara/config-facts.generated.ts`, after it compiles the Contracts, and the discovery artifact puts it on the model's type. `aventara:prepare` runs it; run it again after you change a `definition`.

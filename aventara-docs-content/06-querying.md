@@ -40,7 +40,7 @@ The task guides go deeper than this page:
 | `delete.count` | `where?` |
 | `upsert.unique` | `where` (an identifier), `create`, `update`, `select?` or `include?` |
 
-`select` and `include` are mutually exclusive. `count` variants take no projection. `create.many` and `update.many` accept `select` and `include` for scalars and to-one relations only; a to-many relation at the top level there answers `V1008` (a to-many nested inside an included to-one relation is allowed; see [Bulk variants differ](/docs/operations-reference#bulk-variants-differ)). Reads (`find.first`, `find.unique`, `find.many`) accept both for to-one and to-many relations. A call with no arguments is `{}` over HTTP.
+`select` and `include` are mutually exclusive: to pick fields and a relation, put the relation in the `select` list (`select: ["id", { author: { select: ["name"] } }]`). `include` is a list too: `include: ["author"]` or `include: [{ author: { select: ["name"] } }]`. An empty `select: []` is refused (`V1008`); leave `select` out for the default fields. `count` variants take no projection. `create.many` and `update.many` accept `select` and `include` for scalars and to-one relations only; a to-many relation at the top level there answers `V1008` (a to-many nested inside an included to-one relation is allowed; see [Bulk variants differ](/docs/operations-reference#bulk-variants-differ)). Reads (`find.first`, `find.unique`, `find.many`) accept both for to-one and to-many relations. A call with no arguments is `{}` over HTTP.
 
 ## where
 
@@ -64,7 +64,7 @@ Filter operators depend on the field's type, and only advertised ones are accept
 
 Relation filters: a to-one relation takes a nested `where` directly (`{ author: { name: { contains: "A" } } }`) or `null`; a to-many relation takes `some`, `every` or `none`.
 
-`find.unique`, `update.unique`, `delete.unique` and `upsert.unique` take an identifier as `where`: `{ id: 1 }` or `{ email: "ada@example.com" }`. The identifier may be followed by filters, as in Prisma: `where: { id: 1, status: "PENDING", expiresAt: { gt: now } }`. The other keys take the same filters as `update.first`, and a row the identifier names that does not meet them is the unique miss (`A2003`). An `upsert.unique` whose row misses the filters runs its create branch.
+`find.unique`, `update.unique`, `delete.unique` and `upsert.unique` take an identifier as `where`: `{ id: 1 }` or `{ email: "ada@example.com" }`. A compound `@@unique([postId, userId])` is written flat, every field beside the others: `{ postId: 1, userId: 2 }`, not Prisma's `{ postId_userId: { postId: 1, userId: 2 } }`. The identifier may be followed by filters, as in Prisma: `where: { id: 1, status: "PENDING", expiresAt: { gt: now } }`. The other keys take the same filters as `update.first`, and a row the identifier names that does not meet them is the unique miss (`A2003`). An `upsert.unique` whose row misses the filters runs its create branch.
 
 ## select and include
 

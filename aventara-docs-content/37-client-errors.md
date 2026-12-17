@@ -149,7 +149,7 @@ try {
 }
 ```
 
-`AvAuthError` comes from your own guards ([Configuration](/docs/configuration#pipelines)); the message is whatever your guard threw. The same holds for the `message` of each issue a pipeline throws (`AvError("A2004", { message, issues })`), when its path names a member of the request's arguments. Without a guard nothing throws it.
+`AvAuthError` comes from your own guards ([Configuration](/docs/configuration#pipelines)); the message is whatever your guard threw. Any stage (a guard, a pipe, a hook) may throw `new AvError(code, message)` with an `A2xxx` or `A4xxx` code, and the caller gets that code, its class and your message: `new AvError("A2009", "Ten likes a minute at most.")` from a `before` hook answers `422 A2009`, so a form can branch on it. The same holds for the `message` of each issue a pipeline throws (`AvError("A2004", { message, issues })`), when its path names a member of the request's arguments. Without a guard nothing throws it.
 
 ## AvTransportError versus AvError
 

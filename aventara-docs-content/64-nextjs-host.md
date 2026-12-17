@@ -37,6 +37,8 @@ Next:
 
 With the app running, `GET http://localhost:3000/api/_contract` answers.
 
+`create-next-app@16` installs the newest Next.js 16. To scaffold with a given release instead, set `AVENTARA_NEXT_VERSION` to a create-next-app version: `AVENTARA_NEXT_VERSION=16.4.6 npx @aventara/cli@rc new my-app --host next` runs `create-next-app@16.4.6`, which installs `next` 16.4.6. Keep Next.js inside the range `@aventara/next` serves, `>=16.4.5 <17`: `aventara init` refuses an app below 16.4.5, and Next.js 17 is outside the host's peer range. To move an existing app, pin `next` and `eslint-config-next` to the same version inside that range.
+
 ### Add it to an existing app
 
 ```bash
@@ -135,6 +137,24 @@ The folder must match `api`: `api: "/api"` is `src/app/api/[...aventara]/route.t
 
 A request body is read up to `limits.maxRequestBytes` decoded bytes. `gzip`, `deflate` and `br` bodies are inflated, and any other content coding is `415` (`A2011`).
 
+#### What the route serves
+
+The route file puts the client layer on HTTP: the browser client (`@/aventara/client`, `@/aventara/universal`) calls it, and so can anyone who reaches the app. The client layer's guards and the policy run on every call. A check written only in a Server Action (a role, an audit row) does not: a caller can skip the action and call the route with the same session. `avClient` runs the same client layer in process, so put such a check where both run, in a client-layer guard or the policy.
+
+Exposure cannot tell the two apart: `client.exemptions` shapes the one Client Contract that both the route and `avClient` use. What does tell them apart is `ctx.$transport`, which only a call that arrived as an HTTP request carries: the route, `/_all`, `/_transactions`, the MCP endpoint, and `@/aventara/universal` on the server, which answers through the protocol. `avClient` and `avApp` calls in process carry none. A guard on it keeps an operation in process:
+
+```ts
+// src/aventara/in-process.guard.ts
+import "server-only";
+import type { AvGuard } from "@aventara/core";
+
+export const inProcessOnly: AvGuard = (ctx) => ctx.$transport === undefined;
+```
+
+Register it on the operation in the `client` layer, `client: { resources: { Post: { operations: { delete: { pipelines: { guards: [inProcessOnly] } } } } } }`: a `Post.delete` over HTTP or MCP is refused `403` (`A4001`), and `avClient.Post.delete.unique(...)` in a Server Action runs.
+
+Deleting the route file takes the client layer off HTTP, and with it the browser client, `@/aventara/universal` in the browser and the browser's `$access`. `avClient` keeps working in process, and the [MCP endpoint](#mcp), served by its own route files, stays.
+
 ### Startup: `instrumentation.ts`
 
 ```ts
@@ -220,6 +240,49 @@ Without `state`, every request starts from `{}` and no headers are read. A call 
 
 A `state` that is not a function is refused when `Aventara()` is called. Throw `new AvError("A4001", "...")` from `state` to refuse a request (`403`). A rejection whose `status` or `statusCode` is 401, 403, 409 or 429 (how an authentication library refuses a bad credential, asks the caller to try again, or rate-limits it) is `A4000`, `A4001`, `A2013` or `A2015`, with Aventara's own message, not the library's ([Error codes](/docs/error-codes#a4000)). A route answers `401`, `403`, `409` or `429`. An `avClient` call in a Server Component or a Server Action rejects with an `AvAuthError` (`A4000`, `A4001`) or an `AvConflictError` (`A2013`, `A2015`). Any other throw is `500` `A3000` on a route, and reaches your code unchanged from `avClient`. In production, an error a Server Action throws reaches the browser only as a digest, so to tell `A4000` from other failures in a Client Component, catch it in the Action and return it.
 
+A call that names its principal, `{ as: principal }`, reads no request either. `as` sets only who the policy checks: it does not fill `ctx.$state`, which the stages read, so the call's stages see the `state` it passes, or `{}`. Server code that acts for a user it identified itself passes the user in both: `{ as: me, state: { user: me } }`, in the shape your `state` gives it.
+
+### A browser that sends no cookies
+
+Some browsers send the app no cookies: the Pi Browser on iOS shows the app in a frame, where iOS blocks them. A page navigation then carries neither a cookie nor an `Authorization` header, so `state` sees an anonymous caller in Server Components and Server Actions. Load signed-in data in the browser instead, through `@/aventara/client`, with the session token added in `onCall`, which `state` (or the access provider) reads from `Authorization` on the route call:
+
+```ts
+// src/aventara/client-options.ts
+import type { AvClientOptions } from "@/aventara/client";
+
+// Where your sign-in kept the session token (Better Auth's bearer plugin hands it over
+// in the set-auth-token header).
+const sessionToken = () => (typeof window === "undefined" ? null : localStorage.getItem("session_token"));
+
+export default {
+  onCall: () => {
+    const token = sessionToken();
+    return token === null ? {} : { headers: { Authorization: `Bearer ${token}` } };
+  },
+} satisfies Pick<AvClientOptions, "onCall">;
+```
+
+### Scripts
+
+A script (a seed, a backfill) cannot import `@/aventara/server`: it is the Next.js host, and `src/aventara/config.ts` imports `server-only`, which throws outside a server build. Run the script under the `react-server` condition, where `server-only` is empty (`npx tsx --conditions=react-server scripts/backfill.ts`, with `DATABASE_URL` set), and build the framework from the same files:
+
+```ts
+// scripts/backfill.ts
+import { createFramework } from "@aventara/core";
+import { createPrismaAdapter } from "@aventara/prisma7-adapter";
+import adapter from "@/aventara/adapter";
+import { aventaraConfig } from "@/aventara/config";
+import { prisma } from "@/prisma";
+
+const framework = await createFramework({
+  ...aventaraConfig,
+  adapter: await createPrismaAdapter({ ...adapter, client: prisma() }),
+});
+const drafts = await framework.application.Post.find.count({ where: { published: false } });
+console.log(`${drafts} drafts`);
+await prisma().$disconnect();
+```
+
 ### An access provider
 
 Instead of `policy` and `state`, a framework can take `access`: one object that holds the policy engine and the `state` function. Its `state` gets the same `{ headers, request? }`. See [An access provider](https://www.npmjs.com/package/@aventara/core#an-access-provider) in the `@aventara/core` README.
@@ -270,7 +333,7 @@ export default function Page() {
 }
 ```
 
-A call reads the database, so it runs at request time: every `avClient`, `avApp` and `@/aventara/universal` call first awaits Next's `io()`. Under `cacheComponents` (create-next-app's default), a page that calls one needs one of three things: `<Suspense>` around the component that makes the call (or a `loading.tsx`), as here; `"use cache"` on a function that makes the call, which caches the result for every visitor; or `export const instant = false`, which renders the whole page at request time. Without one, `next build` fails with Next's own message, which names the three. `connection()` is not needed. A refusal is thrown as its error class: a policy refusal is `AvAuthError`, a guard's `AvError("A4000", ...)` is `AvAuthError` too. `@/aventara/server` and `@/aventara/config` import `server-only`, so a Client Component that imports either fails `next build`.
+A call reads the database, so it runs at request time: every `avClient`, `avApp` and `@/aventara/universal` call first awaits Next's `io()`. Under `cacheComponents` (create-next-app's default), a page that calls one needs one of three things: `<Suspense>` around the component that makes the call (or a `loading.tsx`), as here; `"use cache"` on a function that makes the call, which caches the result for every visitor (Next refuses request data there, so with `state` or `access` configured the call names its principal, `{ as: null }` for the anonymous view, and then reads no request); or `export const instant = false`, which renders the whole page at request time. Without one, `next build` fails with Next's own message, which names the three. `connection()` is not needed. A refusal is thrown as its error class: a policy refusal is `AvAuthError`, a guard's `AvError("A4000", ...)` is `AvAuthError` too. `@/aventara/server` and `@/aventara/config` import `server-only`, so a Client Component that imports either fails `next build`.
 
 A Server Action, with a transaction:
 
