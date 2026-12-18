@@ -63,11 +63,12 @@ Everything Aventara is in one folder, `src/aventara/`:
 | `src/prisma.ts` | `prisma()`, the app's one Prisma client, made on first use | you |
 | `prisma/schema.prisma`, `prisma.config.ts` | the schema (a `User` model) and Prisma's config | you |
 | `next.config.ts` | gains `serverExternalPackages` ([below](#serverexternalpackages)) | you |
+| `eslint.config.*` (when the app has one) | its `globalIgnores` list gains the generated files below; a config without such a list is left as it is, and the lines to add are printed | you |
 | `src/aventara/client.ts` | `@/aventara/client`: the browser client | generated |
 | `src/aventara/universal.ts` | `@/aventara/universal`: the client for code that runs on both sides | generated |
 | `src/aventara/generated/` | the discovery artifact, the Contracts and the client's modules | generated |
 
-The generated files are in `.gitignore`. Never edit them. An `instrumentation.ts` of your own is never replaced: `init` prints the lines to add.
+The generated files are in `.gitignore` and in ESLint's `globalIgnores`. Never edit them. An `instrumentation.ts` of your own is never replaced: `init` prints the lines to add.
 
 `package.json` gets `@aventara/core`, `@aventara/next`, `@aventara/prisma7-adapter`, `@aventara/build` (a dev dependency), `server-only` and Prisma, and the `aventara:prepare` script, which `postinstall` and `prebuild` run.
 
@@ -151,7 +152,7 @@ import type { AvGuard } from "@aventara/core";
 export const inProcessOnly: AvGuard = (ctx) => ctx.$transport === undefined;
 ```
 
-Register it on the operation in the `client` layer, `client: { resources: { Post: { operations: { delete: { pipelines: { guards: [inProcessOnly] } } } } } }`: a `Post.delete` over HTTP or MCP is refused `403` (`A4001`), and `avClient.Post.delete.unique(...)` in a Server Action runs.
+Register it in the `client` layer on the operation's family, as here, or on the Resource, never on a variant: a nested write (a `$delete` of `Post` inside another Resource's update) runs only the target's Resource and family guards. With `client: { resources: { Post: { operations: { delete: { pipelines: { guards: [inProcessOnly] } } } } } }`, a `Post` delete over HTTP is refused `403` (`A4001`), and so is one over MCP while the agent layer extends `client` (its default); `avClient.Post.delete.unique(...)` in a Server Action runs.
 
 Deleting the route file takes the client layer off HTTP, and with it the browser client, `@/aventara/universal` in the browser and the browser's `$access`. `avClient` keeps working in process, and the [MCP endpoint](#mcp), served by its own route files, stays.
 
@@ -240,7 +241,7 @@ Without `state`, every request starts from `{}` and no headers are read. A call 
 
 A `state` that is not a function is refused when `Aventara()` is called. Throw `new AvError("A4001", "...")` from `state` to refuse a request (`403`). A rejection whose `status` or `statusCode` is 401, 403, 409 or 429 (how an authentication library refuses a bad credential, asks the caller to try again, or rate-limits it) is `A4000`, `A4001`, `A2013` or `A2015`, with Aventara's own message, not the library's ([Error codes](/docs/error-codes#a4000)). A route answers `401`, `403`, `409` or `429`. An `avClient` call in a Server Component or a Server Action rejects with an `AvAuthError` (`A4000`, `A4001`) or an `AvConflictError` (`A2013`, `A2015`). Any other throw is `500` `A3000` on a route, and reaches your code unchanged from `avClient`. In production, an error a Server Action throws reaches the browser only as a digest, so to tell `A4000` from other failures in a Client Component, catch it in the Action and return it.
 
-A call that names its principal, `{ as: principal }`, reads no request either. `as` sets only who the policy checks: it does not fill `ctx.$state`, which the stages read, so the call's stages see the `state` it passes, or `{}`. Server code that acts for a user it identified itself passes the user in both: `{ as: me, state: { user: me } }`, in the shape your `state` gives it.
+`{ as: principal }` sets only who the policy checks. It does not fill `ctx.$state`, which the stages read, and a call with `as` alone still reads the request's state. Server code that acts for a user it identified itself passes the user in both: `{ as: me, state: { user: me } }`, in the shape your `state` gives it; a call that passes `state` reads no request.
 
 ### A browser that sends no cookies
 
@@ -333,7 +334,7 @@ export default function Page() {
 }
 ```
 
-A call reads the database, so it runs at request time: every `avClient`, `avApp` and `@/aventara/universal` call first awaits Next's `io()`. Under `cacheComponents` (create-next-app's default), a page that calls one needs one of three things: `<Suspense>` around the component that makes the call (or a `loading.tsx`), as here; `"use cache"` on a function that makes the call, which caches the result for every visitor (Next refuses request data there, so with `state` or `access` configured the call names its principal, `{ as: null }` for the anonymous view, and then reads no request); or `export const instant = false`, which renders the whole page at request time. Without one, `next build` fails with Next's own message, which names the three. `connection()` is not needed. A refusal is thrown as its error class: a policy refusal is `AvAuthError`, a guard's `AvError("A4000", ...)` is `AvAuthError` too. `@/aventara/server` and `@/aventara/config` import `server-only`, so a Client Component that imports either fails `next build`.
+A call reads the database, so it runs at request time: every `avClient`, `avApp` and `@/aventara/universal` call first awaits Next's `io()`. Under `cacheComponents` (create-next-app's default), a page that calls one needs one of three things: `<Suspense>` around the component that makes the call (or a `loading.tsx`), as here; `"use cache"` on a function that makes the call, which caches the result for every visitor (Next refuses request data there, so with `state` or `access` configured the call passes its own `state` beside the principal, which reads no request: `avClient.Post.find.many(args, { as: null, state: {} })` for the anonymous view); or `export const instant = false`, which renders the whole page at request time. Without one, `next build` fails with Next's own message, which names the three. `connection()` is not needed. A refusal is thrown as its error class: a policy refusal is `AvAuthError`, a guard's `AvError("A4000", ...)` is `AvAuthError` too. `@/aventara/server` and `@/aventara/config` import `server-only`, so a Client Component that imports either fails `next build`.
 
 A Server Action, with a transaction:
 

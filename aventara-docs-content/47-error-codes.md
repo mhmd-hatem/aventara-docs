@@ -371,8 +371,8 @@ Example: the second step sends a number as a title.
 
 **Invalid select/include/reducer projection.**
 
-- Cause: Both select and include, a write-only field selected, or a relation that is not selectable there.
-- Fix: Use select or include, not both, and select only readable fields.
+- Cause: Both select and include, an empty select, a write-only field selected, or a relation that is not selectable there.
+- Fix: Use select or include, not both, name at least one field in a select, and select only readable fields.
 
 #### `V1009`
 
