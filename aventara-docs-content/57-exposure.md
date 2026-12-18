@@ -71,7 +71,7 @@ The same four values work at every level, and each is read relative to the layer
 | an object | Go one level deeper; anything it does not name is exposed. | Go one level deeper; anything it does not name is closed. |
 | `"read"` (a field, or a Resource's `fields`) | Hide every read capability of the field; its writes stay. | Expose every read capability the layer above offers, and no write. |
 
-An empty list exempts nothing. A list always means "exempt these", relative to `exposed`.
+An empty list exempts nothing. A list always means "exempt these", relative to `exposed`. A Resource's `fields` key is the exception: it takes `"read"` or an object, never a list or `true` (`CONFIG_INVALID_TYPE`). Name fields there as an object, `fields: { id: true, name: true }`.
 
 `"read"` names the capabilities a caller reads with: a scalar's `select`, `filter`, `order` and `orderNulls`, and a relation's `select`, `include`, `filter`, `order`, `pagination` and `reducers`, whichever the field has. On a Resource's `fields` it means the same for every field. It is shorthand: it compiles to the same contract as the list it stands for, so the hash does not change when you switch between them.
 
