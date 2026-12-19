@@ -84,7 +84,9 @@ The plugin adds no table. What Access does beside it:
 - **The audit log.** A Pi sign-in is a `sign-in` event; a refused one is a `sign-in-failed` event on the route
   `/sign-in/pi`, the plugin's code its `reason`, with no `target` ([The audit log](/docs/audit-log)).
 - **A signed bearer token.** The `set-auth-token` value of the sign-in's answer, sent as `Authorization: Bearer`, is a
-  request credential Access reads.
+  request credential Access reads. In the Pi Browser on iOS a page navigation and a Server Action carry neither the
+  cookie nor the token, so `ctx.$state.me` is `null` in what the server renders: load signed-in data from the browser,
+  with the token on each request.
 - **No password.** A Pioneer has none, so `access.client.confirmPassword` always fails for them (`400
   INVALID_PASSWORD`, counted toward their lockout): ask a Pioneer to sign in with Pi again instead. A
   password reset cannot add one: the plugin refuses a placeholder address on every route but its own
@@ -143,7 +145,7 @@ Pi in tests) and `timeoutMs` (how long to wait for Pi, 5000 by default). The plu
 | `PI_UNAVAILABLE` | 503 or 502 | Pi out of reach, redirected or too slow (503), or an error status from Pi (502) |
 | `PI_RESPONSE_INVALID` | 502 | Pi's answer is not the user it documents |
 | `PI_PLACEHOLDER_EMAIL` | 400 | An address under `pi.placeholder.invalid` given to any other route, or to a user by any other write |
-| `PI_ACCOUNT_CONFLICT` | 409 | A link of another user's Pioneer or of a second one, or the database's rows for this Pioneer need repair |
+| `PI_ACCOUNT_CONFLICT` | 409 | A link of another user's Pioneer or of a second one, or a link that raced another sign-in of the same Pioneer, each with a message of its own; or the database's rows for this Pioneer need repair (the code's own message) |
 | `PI_OPTIONS_INVALID` | thrown | `piNetwork()`'s options, or a Better Auth older than `~1.7.27` |
 
 The package README has the whole reference: the client in the Pi Browser and on the open web, how a sign-in works, the

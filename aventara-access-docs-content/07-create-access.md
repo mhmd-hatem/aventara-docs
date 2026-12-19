@@ -87,7 +87,26 @@ origin: `baseURL`, else `BETTER_AUTH_URL`, or a dynamic `baseURL`'s `fallback`. 
 `ACCESS_OPTIONS_INVALID`.
 
 The issuer is the origin alone, not the path. Two apps on one origin that share a database (and so Better Auth's key
-set) accept each other's tokens. Give each app its own origin, or its own database.
+set) accept each other's tokens. Give each app its own origin, or its own key set: its own database or Postgres schema, or its `jwks` table
+renamed (`jwt: { schema: { jwks: { modelName } } }`).
+
+## Two apps on one database
+
+Two Access instances (two apps, or an app and its admin) can share one database. What works today:
+
+- **Each app has its own origin** (`BETTER_AUTH_URL`). The origin is its tokens' issuer and audience, so neither app
+  accepts the other's tokens.
+- **Each app has its own Better Auth tables**: its own `user`, `session`, `account`, `verification` and `jwks`, for
+  example in a PostgreSQL schema of its own (a second Prisma schema and client that this app's Better Auth reads
+  through, or, in one Prisma file, its tables renamed with `modelName`). Two instances over the same tables share users, sessions and the signing key set.
+- **The framework's Prisma schema** can span several PostgreSQL schemas (Prisma's multi-schema support) and hold the
+  app's own models beside them.
+
+The schema the rules are built from can also hold another app's Better Auth tables. Access reads a table that is not
+this instance's but looks like Better Auth's as another app's: an ordinary Resource, its secret columns sealed and its
+owner columns never written. Which tables are this instance's, the two layouts (a Prisma file per app with
+`resources: { authTables: null }`, or one Prisma file with one app's tables renamed with `modelName` and
+`jwt: { schema }`), and the startup checks are in [Two apps in one schema](/docs/auth-tables#two-apps-in-one-schema).
 
 ## The levers
 
@@ -107,6 +126,7 @@ set) accept each other's tokens. Give each app its own origin, or its own databa
 | `registry.ownership` | `"first-push"` or `"assigned"` | `"first-push"` |
 | `audit` | `true`, `false` or `{ sink }` ([The audit log](/docs/audit-log)) | off |
 | `resources` | `{ users?, members?, authTables? }` ([Better Auth's tables as Resources](/docs/auth-tables)) | both off |
+| `jwt` | `{ schema }`, the `jwt()` plugin's own `schema`: renames its `jwks` table ([Two apps in one schema](/docs/auth-tables#two-apps-in-one-schema)) | `jwks` |
 | `passwords` | `{ argon2id, legacyScrypt? }` ([Passwords](/docs/passwords)) | `"owasp-minimum"` |
 | `mcp` | `{ resource, openRegistration? }` ([Agents over MCP](/docs/agents-mcp)) | none |
 | `audience` | This service's URL, for tokens addressed to it alone ([One audience per service](/docs/agents-mcp#one-audience-per-service)) | none |

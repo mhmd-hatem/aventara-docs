@@ -32,7 +32,7 @@ session again once their hooks have run:
 | Sign-up the onboarding plugin holds (`403`) | `sign-in-failed`, no `sign-in` |
 | Last onboarding step done | `sign-in` |
 
-Under `createAccess`, Access's plugin comes last by itself. With `aventaraAccess()` and `audit`, list it after
+Under `createAccess`, Access's plugin comes after the app's by itself (only a cookie integration such as `nextCookies()` runs after it). With `aventaraAccess()` and `audit`, list it after
 `twoFactor()` and `onboarding()` in Better Auth's `plugins`; Better Auth refuses to start with `ACCESS_OPTIONS_INVALID`
 otherwise.
 

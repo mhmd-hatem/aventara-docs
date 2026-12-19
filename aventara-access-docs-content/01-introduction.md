@@ -78,18 +78,37 @@ A refused request is answered `403 A4002` by the framework. Every decision can g
 
 ## Status and requirements
 
-Access `1.0.0-rc.10` is a release candidate of 1.0. Its public API can still change before the stable release.
+Access `1.0.0-rc.11` is a release candidate of 1.0. Its public API can still change before the stable release.
 
 | | Version |
 |---|---|
-| `@aventara/access` | `1.0.0-rc.10` |
-| `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding`, `@aventara/better-auth-pi` | `1.0.0-rc.10`, beside it (move them together) |
-| Aventara framework (`@aventara/core` and the packages that host it) | `1.0.0-rc.22` or later (tested on `1.0.0-rc.23`). An earlier framework refuses Access before it listens. |
+| `@aventara/access` | `1.0.0-rc.11` |
+| `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding`, `@aventara/better-auth-pi` | `1.0.0-rc.11`, beside it (move them together) |
+| Aventara framework (`@aventara/core` and the packages that host it) | `1.0.0-rc.22` or later (tested on `1.0.0-rc.24`, the release to run). A framework before 1.0.0-rc.22 refuses Access before it listens. |
 | Better Auth | `~1.7.27` (1.7.27 or a later 1.7 patch; tested on 1.7.29) |
 | Node.js | `^22.23.4 \|\| >=24.22.1` |
 
 Access has no dependency on the framework, so your package manager will not move the framework for you: its engine and
 its instance fit the framework's types by shape. [Installation](/docs/installation) has the full list.
+
+## What changed in 1.0.0-rc.11
+
+Released beside `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` and `@aventara/better-auth-pi`
+`1.0.0-rc.11`. Tested with `@aventara/core` `1.0.0-rc.24` and `better-auth` 1.7.29; it still runs on `@aventara/core`
+1.0.0-rc.22 or later. [Upgrading](/docs/upgrading) has the steps; the package's `CHANGELOG.md` lists everything.
+
+- **Security fix.** With two apps' Better Auth tables in one rules' schema under different names (an admin app beside the
+  app it administers), a grant that reached the other app's tables (`"*"`, or one naming the table) read its session
+  tokens, password hashes, provider tokens, verification values and JWT signing key. Access now reads such a table as
+  another app's: its secret columns are in no answer, and the columns that say whose a row is take no write
+  ([Look-alikes](/docs/auth-tables#look-alikes-another-better-auths-tables)). Take this release at once if your schema
+  holds two apps' tables, and rotate those secrets if a grant reached them.
+- `resources.authTables` works on Better Auth's Prisma adapter, and `createAccess({ jwt: { schema } })` renames the
+  `jwks` table, so two apps can share one schema ([Two apps in one schema](/docs/auth-tables#two-apps-in-one-schema)).
+- A create or update grant that names a field of an opened Better Auth table Access never writes (any `User` field but
+  `role`) is refused at startup. Before, the app started and each such write failed.
+- `createAccess` runs Better Auth's cookie integration (`nextCookies()`) last, wherever you list it.
+- A refused `POST /link/pi` says what the conflict is; the code stays `PI_ACCOUNT_CONFLICT`.
 
 ## What changed in 1.0.0-rc.10
 

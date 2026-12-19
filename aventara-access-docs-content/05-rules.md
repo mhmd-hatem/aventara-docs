@@ -149,7 +149,11 @@ grant's options are `name`, `where`, `in`, `fields`, `after` and `write: { excep
 - Any grant that matches allows. Any deny that matches wins over every grant. The order of rules never matters.
 - `in: "campaign"` means the subject holds its role on the row's `campaign`.
 - `if: { origin: "agent" }` matches an AI agent's request through the framework's MCP endpoint. The other origins are
-  `client` (a user's request) and `application` (your server's own).
+  `client` (a user's request) and `application` (your server's own). The policy decides an `application` call only when it names a principal
+  (`framework.application.*` with `{ as }`). A pipeline stage's own calls through `ctx` are never checked: no grant is
+  needed for them, and no deny or field lock applies, so the stage keeps its own invariants. Denying `update` on a
+  Resource `if: { origin: "client" }` and again `if: { origin: "agent" }` leaves its updates to your hooks (a count only
+  a hook keeps, for example).
 - The principal is an object, an instance of a class included. An array, a function or a primitive is anonymous. Its
   values are read from its own properties, never from its prototype.
 

@@ -16,6 +16,53 @@ matches the new release ([the CLI](/docs/registry-and-cli#a-services-commands)).
 1.0.0-rc.2 and earlier: on the way from 1.0.0-rc.1 to 1.0.0-rc.2, copy the skill out of
 `node_modules/@aventara/access/skill/` by hand, as that release's README says.
 
+## 1.0.0-rc.10 to 1.0.0-rc.11
+
+1.0.0-rc.11 carries a security fix for a rules' schema that holds two apps' Better Auth tables: take it at once if
+yours does. Move `@aventara/access`, `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` and
+`@aventara/better-auth-pi` (the ones you use) to 1.0.0-rc.11 together. Access 1.0.0-rc.11 is tested with
+`@aventara/core` 1.0.0-rc.24 and `better-auth` 1.7.29, and still runs on `@aventara/core` 1.0.0-rc.22 or later; the
+`better-auth` range stays `~1.7.27`. Move the framework to 1.0.0-rc.24 in the same deploy, as the commands below do.
+An earlier framework has two gaps that rules cannot close, and 1.0.0-rc.24 closes both. It runs a nested write's filter on
+a field the caller may never read, so which rows the write changes tells the caller what a sealed or governed column
+holds. And it lets a `$connect` or `$set` from the other side of a relation rewrite a reference the caller may not
+write (`Campaign.notes` for `Note.campaignId`). The framework's own `CHANGELOG.md` says what else its release changes. Then run `npx --no-install avaccess skill` again.
+
+```sh
+npm install --save-exact @aventara/access@1.0.0-rc.11 @aventara/better-auth-kiosk@1.0.0-rc.11 @aventara/better-auth-onboarding@1.0.0-rc.11 @aventara/core@1.0.0-rc.24 @aventara/nest@1.0.0-rc.24 @aventara/prisma7-adapter@1.0.0-rc.24 @aventara/build@1.0.0-rc.24
+# or, with pnpm:
+pnpm add --save-exact @aventara/access@1.0.0-rc.11 @aventara/better-auth-kiosk@1.0.0-rc.11 @aventara/better-auth-onboarding@1.0.0-rc.11 @aventara/core@1.0.0-rc.24 @aventara/nest@1.0.0-rc.24 @aventara/prisma7-adapter@1.0.0-rc.24 @aventara/build@1.0.0-rc.24
+```
+
+On Next.js, take `@aventara/next@1.0.0-rc.24` in place of `@aventara/nest`; with `mcp`, add `@aventara/mcp@1.0.0-rc.24`,
+and move each frontend's `@aventara/client` to 1.0.0-rc.24. With Pi Network sign-in, add
+`@aventara/better-auth-pi@1.0.0-rc.11`.
+
+- **Two apps' Better Auth tables in one schema** ([Look-alikes](/docs/auth-tables#look-alikes-another-better-auths-tables)).
+  Before, Access read the other app's `Session`, `Account`, `Verification` and `Jwks` tables as ordinary Resources when
+  the two apps' tables had different names, and a grant that reached them (`"*"`, or one naming the table) read
+  session tokens, password hashes, provider tokens, verification values and the JWT signing key. If your rules had such
+  a grant, treat those secrets as read: revoke the other app's sessions, rotate its signing key and its stored provider
+  tokens, and consider a password reset. Now:
+  - those columns are in no answer, and the columns that say whose a row is (`Session.userId`, `Account.providerId`,
+    `User.email`) and the relations that relink it (`User.sessions`) take no write. A create or update grant that
+    names one is refused at startup: take it out of the grant;
+  - Access warns once at startup (`ACCESS_AUTH_TABLE_LOOK_ALIKE`) with every Resource it reads this way. Read the list:
+    a table of your own that is named or shaped like one of Better Auth's has the same columns sealed. Rename the
+    column or the model if it is yours;
+  - a Resource that looks like one of those tables but keeps its secret under a name Access cannot place is refused at
+    startup. The message says which, and what to rename.
+- **`resources.authTables: null`**, for the whole map or one table, no longer refuses a Resource that has the table's
+  columns: it is read as another app's, with the limits above. Set `null` only for a table that is not in the rules'
+  schema, and check the warning's list for a table of this instance's.
+- **A grant naming a field of an opened Better Auth table that Access never writes** (`User.banned` on an update grant)
+  is refused at startup. Before, the app started and every such write failed. `User.role` is the only `User` field a
+  write sets: take the others out of the create or update grant. A grant that only reads them stays as it is.
+- **Better Auth's cookie integration** (`nextCookies()`, `sveltekitCookies()`, `tanstackStartCookies()`) runs last under
+  `createAccess`, wherever you list it, and Better Auth's "should be placed last" warning is gone. Nothing to change.
+- **Pi Network sign-in**: a refused `POST /link/pi` says what the conflict is. The code is still `PI_ACCOUNT_CONFLICT`;
+  code that matched the message matches the code instead.
+
 ## 1.0.0-rc.9 to 1.0.0-rc.10
 
 Move `@aventara/access`, `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` to 1.0.0-rc.10
@@ -283,7 +330,7 @@ Better Auth now refuses to start, with `ACCESS_OPTIONS_INVALID` (Access) or `KIO
 order is wrong:
 
 - With `aventaraAccess()` and `audit`, list `twoFactor()` and `onboarding()` before `aventaraAccess()`. The audit log
-  needs to see a sign-in after those plugins have decided it. `createAccess` puts its plugin last itself.
+  needs to see a sign-in after those plugins have decided it. `createAccess` puts its plugin after the app's itself (only a cookie integration such as `nextCookies()` runs after it).
 - List `twoFactor()` before `kiosk()`. With two-factor on, the kiosk used to clear a user's failed PINs as the session
   made at the password step was created, so the password alone could lift a PIN lockout as often as it liked. It now
   clears them once the sign-in's session still stands when the request has answered (after the code with two-factor,
