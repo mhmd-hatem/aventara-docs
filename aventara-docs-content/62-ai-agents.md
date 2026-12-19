@@ -42,7 +42,7 @@ AGENTS.md
 To refresh them after upgrading, run `aventara skill` in the project, with the CLI at your `@aventara/core` version:
 
 ```bash
-npx @aventara/cli@1.0.0-rc.23 skill
+npx @aventara/cli@1.0.0-rc.24 skill
 ```
 
 It reads the installed `@aventara/core`'s version and `ERRORS.md` (it runs none of your packages), then:
@@ -75,7 +75,7 @@ description: Build and change this project's Aventara API (NestJS or Next.js, Pr
 
 # Aventara
 
-Aventara turns the Prisma schema into a typed API: every model is a Resource with standard operations (`find`, `create`, `update`, `delete`, `upsert`), served at `api` (`/api`) and called from the generated frontend client. You configure the models' operations; you do not wrap them in controllers. Logic that is not one of those operations (a health check, a report, a webhook) goes in your own Nest controller or service, which calls `framework.application` and sits behind Nest guards. Written for `@aventara/core` 1.0.0-rc.23.
+Aventara turns the Prisma schema into a typed API: every model is a Resource with standard operations (`find`, `create`, `update`, `delete`, `upsert`), served at `api` (`/api`) and called from the generated frontend client. You configure the models' operations; you do not wrap them in controllers. Logic that is not one of those operations (a health check, a report, a webhook) goes in your own Nest controller or service, which calls `framework.application` and sits behind Nest guards. Written for `@aventara/core` 1.0.0-rc.24.
 
 There is one way to do each task. Follow these rules; the reference files hold the detail:
 
@@ -1274,6 +1274,8 @@ export const post = defineResource<Model>()("Post", {
 ```
 
 Run `npm run aventara:prepare`: it adds `post` to `aventaraResources` (`resources.generated.ts`, beside the discovery artifact), which the configuration's `resources: aventaraResources.root` already takes, so `aventara.config.ts` needs no edit. Two files defining the same Resource stop `aventara:prepare` with both named. A Resource that gives a layer a block (`defineResource<Model>()("Post", { … }, { client: { … } })`) needs that layer's line once: `client: { resources: aventaraResources.client }`. Take `authorId`, `author` and `slug` out of the remote inputs in the `client` layer's `exemptions` (next recipe): exposure lives in a layer's `exemptions`, never in a `defineResource` block.
+
+A caller still links the post's other relations as relations (`category: { $connect: { id } }`): Prisma takes one record's references one way at a time, so Aventara writes the computed `authorId` as `author: { $connect: { id } }` beside them, and an owner whose row is gone answers `A2003`. A computed reference that cannot be a link beside a relation write answers `500 A3004` (the diagnostic says "mixed reference forms"): a one-to-one owner (`userId @unique`, one profile per user; linking it would take the user from another row), a `null` at create, a field two relations share, part of a composite reference. There, have callers send the other references as fields (`categoryId`).
 
 ## Exposure: what each caller may reach
 

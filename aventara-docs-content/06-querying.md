@@ -191,7 +191,7 @@ await avClient.User.update.unique({
 });
 ```
 
-Which directives a relation accepts is part of the contract, and can be narrowed with [exposure](/docs/exposure). A `$connect` to a record that does not exist answers `404 A2003`. Directives never apply to reads. See [Relations and nested writes](/docs/relations-and-nested-writes).
+Which directives a relation accepts is part of the contract, and can be narrowed with [exposure](/docs/exposure). A `$connect` to a record that does not exist answers `404 A2003` ([a one-to-one link may answer `409 A2008`](/docs/relations-and-nested-writes#what-fails-and-how)). Directives never apply to reads. See [Relations and nested writes](/docs/relations-and-nested-writes).
 
 ### Strict versus first-style misses
 

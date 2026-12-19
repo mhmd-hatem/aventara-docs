@@ -79,10 +79,12 @@ To count related rows instead of loading them, use `$count` ([Counting](/docs/co
 
 ## Writing relations
 
-Inside `data` of a `create` or `update`, a relation field takes directives. You may also set the foreign key directly (`authorId: 1`), which is simpler when you have it. Two limits apply:
+Inside `data` of a `create` or `update`, a relation field takes directives. You may also set the foreign key directly (`authorId: 1`), which is simpler when you have it. The two forms may sit in one record for different relations, with these rules:
 
 - Not together with the same relation: setting `authorId` and `author: { $connect: … }` in one record names the reference twice and is refused before the database is asked: `422` `A2004` with a `V1012` issue at the relation, `Set "authorId" or "author", not both.` It holds for required and optional relations, for `create`, `update` and `upsert`, for nested writes at any depth and for each step of a transaction. Either one alone is fine.
-- Not beside another relation's write (Prisma): a record that writes one relation through its field and another relation directly, such as `authorId` beside `category: { $connect: … }`, is refused with `V1012`: `Use relation fields only, or reference fields only, in one record: "authorId" is a reference field and "category" is a relation.` Write all the record's relations as relations, or all through their fields. A field beside a relation that holds no reference on that side (`mentorId` beside `posts: { $create: … }` on an author) is accepted.
+- One relation through its field beside another written directly, such as `authorId: 1` beside `category: { $connect: { id: 2 } }`, is accepted at create and update, in nested writes too. Prisma takes one record's references either all as relations or all as fields, so Aventara writes each reference of such a record as a link (`author: { $connect: { id: 1 } }`) just before the database call. A reference to a row that does not exist then answers `A2003`, as a missing `$connect` does, not the `A2008` it answers when every reference is sent as a field.
+- Some references cannot be written as a link, and a record that mixes the two forms there is still refused, `422` `A2004` with a `V1012` issue at the relation (`Use relation fields only, or reference fields only, in one record: "categoryId" is a reference field and "author" is a relation.`): a one-to-one reference on the side that holds it (`profileId @unique`), a reference that is `null` at create, a field two relations share, and part of a composite reference. Write all of that record's references as relations, or all through their fields. When your own pipe, compute stage or `before` hook wrote the reference, the caller gets `500` `A3004` instead ([Computed fields](/docs/computed-fields#a-reference-filled-on-the-server)).
+- A field beside a relation that holds no reference on that side (`mentorId` beside `posts: { $create: … }` on an author) mixes nothing and is always accepted.
 - Not back along the relation it is written through: in a `Post` created in `User.posts`, `author` and `authorId` are what the parent supplies. Writing either is refused before the database: `422` `A2004`, `V1012` at that field (`Relation "author" is the relation this Post is written through, from its other end ("User.posts"): the write it sits in supplies it.`). The same holds in `$connectOrCreate`, `$update` and `$upsert`, at any depth, and it is a type error in typed calls. A self-relation's other edge stays writable.
 
 ### Required relations and fields
@@ -152,7 +154,9 @@ await avClient.Post.create.one({
 
 `$connect` takes an identifier: the primary key or any unique column (`{ email: "..." }`).
 
-Within one nested list use one form. On Prisma, the records of one `$create` list write their references the same way: every record through the relation (`category: { $connect: { id } }`), or every record through the reference field (`categoryId`). A record that writes no reference fits either. A list that mixes them is refused with `A2004` / `V1012` at the first record that breaks the form the list's first record set; write the relation as `{ $connect: { id } }` throughout. `$connectOrCreate`, `$update` and `$upsert` lists take either form record by record.
+On a one-to-one relation, a link from the side that holds the reference (`badge: { holder: { $connect: { id: 1 } } }`, where `holderId` is unique) never takes the target from the row that holds it now. It answers `409` `A2008` and writes nothing, as writing `holderId` itself does. Unlink the other row first. Linking a row to the target it already holds is fine when the write names that row by its identifier (`update.unique`, or an upsert's update branch).
+
+The records of one nested `$create` list may write their references in either form: some through the relation (`category: { $connect: { id } }`), others through the reference field (`categoryId`). Prisma takes one list in one form only, so when one record links a relation, Aventara writes the other records' references as links too. A list holding a reference that cannot be written as a link (the cases [above](#writing-relations), such as `categoryId: null`) beside a record that links one is refused with `A2004` / `V1012` at the first record that breaks the form the list's first record set; use one form throughout that list. `$connectOrCreate`, `$update` and `$upsert` lists take either form record by record.
 
 ### Update, unlink, replace
 
@@ -216,13 +220,14 @@ await avClient.User.upsert.unique({
 
 | Mistake | Result |
 |---|---|
-| `$connect` to a record that does not exist | `AvNotFoundError`, `404` `A2003` ("The operation's arguments referenced a record that does not exist."), in a transaction step too |
+| `$connect` to a record that does not exist | `AvNotFoundError`, `404` `A2003` ("The operation's arguments referenced a record that does not exist."), in a transaction step too. On the side of a one-to-one that holds the reference, a `$connect` by the target's id may answer `A2008` instead, as the field does |
 | A nested write the target Resource's own guard refuses (a client `$create` of a `Category` when `Category`'s create guard says no) | `AvAuthError`, `A4001` (or the code the guard threw) |
 | A foreign key that does not exist (`authorId: 999`) | `AvConflictError`, `A2008` |
 | `$update` / `$delete` on a to-many without `where` | `AvValidationError`, `A2004` / `V1012` |
 | A reference field and its own relation in one record (`authorId` with `author: { $connect: … }`) | `AvValidationError`, `A2004` / `V1012`: `Set "authorId" or "author", not both.` |
-| One relation written through its reference field and another written directly, on Prisma (`authorId` with `category: { $connect: … }`) | `AvValidationError`, `A2004` / `V1012`: `Use relation fields only, or reference fields only, in one record: …` |
-| One nested `$create` list whose records write references two ways, on Prisma (`posts: { $create: [{ category: { $connect: … } }, { categoryId: 2 }] }`) | `AvValidationError`, `A2004` / `V1012` at the record that breaks the list's form (`["arguments","data","posts","$create",1,"categoryId"]`): `The data source refused this nested list: …` |
+| A one-to-one link, from the side that holds the reference, to a target another row holds | `AvConflictError`, `409` `A2008`; nothing is written |
+| One relation written directly beside another's reference field that cannot be written as a link, on Prisma (`author: { $connect: … }` with `categoryId: null` at create) | `AvValidationError`, `A2004` / `V1012`: `Use relation fields only, or reference fields only, in one record: …` |
+| One nested `$create` list whose records write references two ways, where one of them cannot be written as a link, on Prisma (`posts: { $create: [{ category: { $connect: … } }, { categoryId: null }] }`) | `AvValidationError`, `A2004` / `V1012` at the record that breaks the list's form (`["arguments","data","posts","$create",1,"categoryId"]`): `The data source refused this nested list: …` |
 | A directive the contract does not offer on that relation | `AvValidationError`, `A2004` / `V1006` |
 | A relation write in the `data` of a to-many `$update` | `AvValidationError`, `A2004` / `V1006` (the data is a bulk write) |
 | A relation filter in the `where` of a to-many nested `$update` or `$delete` (at any depth, under `AND`, `OR` or `NOT` too) | `AvValidationError`, `A2004` / `V1006` (below) |

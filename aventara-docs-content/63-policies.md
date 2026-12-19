@@ -181,7 +181,7 @@ An engine has three questions. Each may answer now or as a promise. Every questi
 |---|---|---|
 | `can({ action, row?, exists })` | `true` or `false` | May the principal run `action` (`"read"`, `"create"`, `"update"`, `"delete"`) on this Resource? Asked once with no row before anything runs. Asked again with the row for each created row and each updated row. For an update `afterChecks` lists, that question also carries `before` (see [Before and after](#before-and-after-the-row-as-it-was)). |
 | `scopeOf({ action })` | `true`, `false` or a `where` | Which rows. `action` is `"read"`, `"update"` or `"delete"`. `true` is every row, `false` none. A `where` is a fragment of [Aventara's own filter grammar](/docs/filtering-sorting-paging), and core adds it to the request. |
-| `fieldsOf({ access, action? })` | `{ always, perRow }` | Which fields, for `access` `"read"` or `"write"`. A write question also carries `action`, `"create"` or `"update"`; a read question's `action` is `undefined`, so an engine can destructure it from either question. `always` is `"all"` (every field that is not governed) or a list of names. `perRow` maps a field the principal may use on some rows only to the `where` those rows meet. |
+| `fieldsOf({ access, action? })` | `{ always, perRow }` | Which fields, for `access` `"read"` or `"write"`. A write question also carries `action`, `"create"` or `"update"`; a read question's `action` is `undefined`, so an engine can destructure it from either question. `always` is `"all"` (every field that is not governed) or a list of names. `perRow` maps a field the principal may use on some rows only to the `where` those rows meet. A list for `"write"` must name each reference field a link may rewrite (`authorId`), one the root configuration hides included: a link through its relation, from either end, is refused without it. |
 
 And three lists the engine states, which core checks against the Core Contract when the framework starts (`CONFIG_INVALID_VALUE`, naming the Resource or the rule):
 
@@ -420,9 +420,11 @@ fieldsOf({ resource, access, action }) {
 // A4002: The policy does not allow writing field "authorId" of Resource "Post".
 ```
 
+The lock holds from the other end of the relation too: `User.update.unique({ where: { id: 2 }, data: { posts: { $connect: [{ id: 10 }] } } })` would rewrite that post's `authorId`, so it gets the same refusal.
+
 An engine that ignores `action` keeps working.
 
-A field writable on some rows only (`perRow`) is checked against every row an update reaches, and against the row a create inserts, after the insert. Pipe and compute output is server code and is not checked.
+A field writable on some rows only (`perRow`) is checked against every row an update reaches, and against the row a create inserts, after the insert. In a [transaction](/docs/transactions) step, this check runs before the transaction opens, when a `$ref` in the step's `where` has no value yet. That condition is read as matching every row, so the step runs only when its other conditions keep it within the rows the caller may write. The check of a field a filter names works the same way. Pipe and compute output is server code and is not checked.
 
 The fields a write returns only so the after check can read them are dropped as soon as it has. A `compute.read` stage on the answer is told the row the request asked for, not every scalar field.
 
@@ -530,15 +532,20 @@ The read takes no lock. A related row another transaction changes between `grant
 A write whose data writes a relation through a directive (`$create`, `$connect`, `$connectOrCreate`, `$update`, `$upsert`, `$delete`, `$disconnect`, `$set`) is checked too. It still runs as one adapter call inside the write's transaction, and one failed check rolls the whole write back with `A4002`.
 
 - The fields a nested record sends are held to its own Resource's `fieldsOf({ access: "write" })`. A relation written through a directive is held to the parent's grant, its reference fields with it. In the engine above, a user may write only `name`, so `data: { posts: { $create: [...] } }` on a user is refused.
+- The filters and selectors of a nested write are held to `fieldsOf({ access: "read" })`, as a top-level `where` is: the `where` of a `$update` or `$delete`, and the unique selector of a `$connect`, `$disconnect`, `$set`, `$connectOrCreate` or `$upsert`, at any depth and in a transaction step. Otherwise, which rows a nested write changed would tell the caller what a field it cannot read holds. A field the caller reads on no row is refused before the write runs. A field it reads on some rows only is checked against every row of that Resource the caller may read and the filter's other conditions match, not only the rows linked through the relation, so add a condition that keeps the filter to rows the field is readable on.
+- Linking or unlinking from the side of a relation that holds no reference (`Campaign.notes`) rewrites the linked row's reference field (`Note.campaignId`), so that field is held to the row's own `fieldsOf({ access: "write", action: "update" })`, as writing it directly is. This covers `$connect`, `$disconnect`, `$set` and `$connectOrCreate`, on a to-many relation and on the back end of a one-to-one. A field the caller may write on no row refuses the write before anything runs; one it may write on some rows only is checked on every row the write links or unlinks. A row created through such a relation has the reference its parent fills held to the create rules. The rows of a many-to-many relation hold no reference field and are held to their scopes only.
 - Every row the nested write creates is read back as stored (its parent's reference filled, database defaults present) and asked `can({ action: "create", row })`. Its `exists` lookups see the rows the same call wrote.
 - A row a directive links or unlinks is held to the scope of the row that changes. A linked row that holds the reference (a to-many relation's rows, the back end of a one-to-one, a many-to-many relation's rows) must be in its update scope. A linked row whose parent holds the reference (a to-one relation's target) must be in its read scope. A linked row that changes then gets the after check and the move-out re-read, as an update does.
 - A unique update with a nested write on a row the caller can read but not change answers `A4002`, as the same update without one does. A row the caller cannot read, or that does not exist, answers `A2003`.
 - A to-many nested `$update` or `$delete` acts only on the rows within the update (or delete) scope, as `update.many` does, and leaves the others alone. A to-one one refuses the write when its row is outside the scope.
+- A one-to-one link from the side that holds the reference, to a target another row holds, writes nothing. It answers `A2008` when the caller may read that other row, and `A4002` when it may not, so the answer reveals nothing about a hidden row. This is checked just before the write, and a concurrent write can still take the target between the two.
+- A bulk create (`create.many`, `create.count`) whose records link or create related rows is refused with `A4002`. Create those records with `create.one`. The Prisma adapter takes no nested write in a bulk create anyway.
 
 ### References a write sends
 
 Writing a reference field (`data: { campaignId: 2 }`) links a row as a `$connect` does, and is held to the same rule: the row it names must be in the caller's read scope of its Resource, or the write is refused with `A4002`. That covers every record a write sends: a create's rows, an update's data, both branches of an upsert, and the records of its nested writes.
 
+- The reference names its target by the target's own fields (`authorEmail` names a `User` by `email`), so those fields are held to the caller's read grant, as a filter on them is.
 - A reference written `null` names no row and is not asked about.
 - Where the target's read scope is `true`, nothing is asked. A row that is not there then fails on the database's own constraint.
 - A reference the write does not state as a value (part of a composite reference, say) is refused where the target's read scope is not `true`.
@@ -574,20 +581,21 @@ Every refusal the policy makes answers `A4002`, HTTP `403`, and the client throw
 | `The policy does not allow read on Resource "User".` | `can` said no to the operation. |
 | `The policy does not allow creating this row of Resource "Post".` | `can` said no to a created row. |
 | `The policy does not allow update on this row of Resource "Post".` | A single-row update missed, on a row the caller can read. A single-row delete says `delete` in the same place: `The policy does not allow delete on this row of Resource "Post".` |
-| `The policy does not allow writing field "role" of Resource "User".` | A field outside `fieldsOf({ access: "write" })`. |
+| `The policy does not allow writing field "role" of Resource "User".` | A field outside `fieldsOf({ access: "write" })`. A link or unlink from the other side of a relation names the reference field it would rewrite: `The policy does not allow writing field "campaignId" of Resource "Note".` |
 | `The policy does not allow reading every row or field this request returns.` | A field or relation the caller may not read on every returned row. |
-| `The policy does not allow filtering, sorting or paging by "email" of Resource "User" on every row this request reaches.` | A governed field used to filter, sort or page. |
+| `The policy does not allow filtering, sorting or paging by "email" of Resource "User" on every row this request reaches.` | A governed field used to filter, sort or page, or in the filter or selector of a nested write. |
 | `The policy does not allow this change: it moves a row of Resource "Post" out of what the caller may read.` | A move-out, rolled back. |
 | `The policy does not allow this change: a changed row of Resource "Post" does not meet the condition its update grant sets.` | A changed row failed its grant's `after` condition, rolled back. |
 | `The policy does not allow this nested write to link or unlink a row of Resource "Campaign" outside what the caller may change or read.` | A `$connect`, `$disconnect` or `$set` that reaches a row outside the scope described in [Nested writes](#nested-writes). |
 | `The policy does not allow this nested write to change a row of Resource "Post" outside what the caller may change.` | A to-one nested `$update` whose row is outside the update scope. |
 | `The policy does not allow this nested write to delete a row of Resource "Post" outside what the caller may delete.` | A to-one nested `$delete` whose row is outside the delete scope. |
-| `The policy does not allow this nested write to write a field of Resource "Post" on every row it reaches.` | A nested write sends a field the caller may write only on some of the rows it reaches. |
+| `The policy does not allow this nested write to write a field of Resource "Post" on every row it reaches.` | A nested write sends a field, or links or unlinks a row through a reference field, that the caller may write only on some of the rows it reaches. |
+| `The policy does not allow this write to link a row another row holds.` | A one-to-one link to a target held by a row the caller may not read. |
 | `The policy does not allow writing a field of Resource "Post" on the row this request creates.` | A row a nested write creates holds a field the caller's write grant does not allow for that row. A root create names the fields: `The policy does not allow writing "title" of Resource "Post" on the row this request creates.` |
 | `The policy does not allow this write to link a row of Resource "User" outside what the caller may read.` | A reference the write sends names a row outside the caller's read scope, or a row that is not there ([References a write sends](#references-a-write-sends)). When the database refuses the link inside the write, the message names no Resource: `The policy does not allow this write to link a row outside what the caller may read.` |
 | `The policy checks this update on Resource "Post" against the rows as they were before it, and 1 of the 3 rows it read changed before it ran (a concurrent write), so it was not applied.` | Another write changed a row between the `before` read and an `update.many` or `update.count` that `afterChecks` lists. Retry it. |
 | `The policy does not allow writing "title" of Resource "Post" on every row this request reaches.` | A write to fields the caller may write only on some of the rows it reaches. |
-| `The policy does not allow reading field "email" of Resource "User".` | The request names a field the caller may never read. |
+| `The policy does not allow reading field "email" of Resource "User".` | The request names a field the caller may never read, in a nested write's filter or selector too. |
 | `The policy does not allow sorting by relation "campaign" of Resource "Note": it reaches rows of "Campaign" this request may not read.` | An `orderBy` through a relation to rows the caller may not read. |
 | `The policy checks this update on Resource "Post" after it runs (whether it moves a row out of what the caller may read), which cannot be verified on this database: it has no interactive transaction to roll the write back in.` | A write that can only be checked after it runs, on a database whose `transactionsStyle` is `"none"` (see [Transactions: what runs where](#transactions-what-runs-where)). Other writes of that kind say what they check in the same place, for example `The policy checks the nested writes of this update on Resource "Post" inside its transaction, which cannot be verified ...`. |
 

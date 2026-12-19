@@ -7,11 +7,47 @@ section: about
 
 # Changelog
 
-`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth, `1.0.0-rc.22` the twentieth and `1.0.0-rc.23` is the twenty-first (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth, `1.0.0-rc.22` the twentieth, `1.0.0-rc.23` the twenty-first and `1.0.0-rc.24` is the twenty-second (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+
+## 1.0.0-rc.24
+
+The current release, published under the `rc` dist-tag (install with `@rc`). Two security fixes for nested writes under a policy; a record may mix reference fields and relation links; and a one-to-one link no longer takes its target from another row. Upgrading from 1.0.0-rc.23: see [Upgrading](/docs/upgrading#from-100-rc23-to-100-rc24).
+
+**Security**
+
+1.0.0-rc.23 and earlier are affected by both, in a project whose configuration has a `policy` or an `access` provider (Aventara Access included).
+
+- A nested write's filters and selectors are held to the caller's read grant, as a top-level filter is. Before, a field the policy lets the caller read on no row was refused in a top-level `where` (`A4002`), but the same filter inside a nested `$update` or `$delete` ran, and which rows it changed or removed told the caller what the field holds; repeated, that could read a session token one character at a time. The unique selector of a nested `$connect`, `$disconnect`, `$set`, `$connectOrCreate` or `$upsert` had the same gap. A field the caller reads on no row is now refused with `A4002` before the write runs, at any depth and in a transaction step too. A field it reads on some rows only is checked against every row of that Resource the caller may read and the filter's other conditions match.
+- Linking or unlinking rows from the side of a relation that holds no reference is held to the write rules of the reference field it rewrites. Before, with a policy that let no caller write `Note.campaignId`, updating it directly was refused, but `Campaign.update.unique` with `notes: { $connect: [{ id }] }` moved the note to another campaign; that let a caller with an update grant move a row, such as a session or an account, to another user. `$connect`, `$disconnect`, `$set` and `$connectOrCreate`, on a to-many relation or the back end of a one-to-one, now need the write grant on that field for every row they link or unlink, and a row created through such a relation needs the create grant on the reference its parent fills. A many-to-many relation is held to its scopes, as before.
+
+**Policies**
+
+- A reference field the root configuration hides is held to the write rules too. An engine that answers `fieldsOf({ access: "write" })` with a list of names must include such a field for links through its relation to be written.
+- A reference field a write sends names its target by that row's fields, so those fields are held to the caller's read grant, except for a Resource the engine lists in `unheld`.
+- A bulk create whose records link or create related rows is refused with `A4002`. The Prisma adapter never accepted one.
+- A transaction step whose `where` holds a `$ref` no longer fails with `A3001` when the caller may read or write a field it names on some rows only. The step runs when its other conditions keep it within the allowed rows, and is refused with `A4002` otherwise.
+
+**Writes**
+
+- A record may write one relation through its reference field and another as a relation (`authorId` beside `category: { $connect }`), at create, at update and in nested writes. Aventara writes each reference as a link just before the database call, after guards, pipes and policy checks. Such a record answered `A2004` (`V1012`) when the caller sent it, and `A3004` when a `compute.create` filled the reference. A reference to a row that does not exist answers `A2003` there. The records of one nested `$create` list may mix the two forms as well.
+- A reference that cannot be written as a link (a one-to-one on the side that holds it, `null` at create, a field two relations share, part of a composite reference) is still refused in a mixed record: `A2004` with `V1012` when the caller sent it, `A3004` when a server stage wrote it. The `A3004` diagnostic now says which check failed.
+- A one-to-one link from the side that holds the reference (`badge: { holder: { $connect: { id } } }`) no longer takes the target from the row that holds it. It answers `A2008` and writes nothing, as writing `holderId` itself does. Before, the other row's reference was set to `NULL` without a check. Under a policy, a holder the caller may not read answers `A4002`. See [Relations and nested writes](/docs/relations-and-nested-writes#create-and-link).
+- An empty `select: []` is refused as the caller's error, `A2004` with `V1008`, instead of failing with `A3001`. An empty `include` is still accepted.
+
+**CLI and Next.js**
+
+- `aventara new --host next` and `aventara init` in a Next.js project add the files `aventara:prepare` writes to ESLint's `globalIgnores`, so `npm run lint` passes on a new project. A config without such a list is left as it is, and the lines to add are printed.
+- The scaffolded route file and `src/aventara/server.ts` say in their comments that the route serves the client layer to any caller, so a check that must hold for those callers belongs in the client layer's guards or the policy.
+- `AVENTARA_NEXT_VERSION`, which picks the create-next-app version, is documented ([CLI reference](/docs/cli-reference#aventara-new---host-next)).
+
+**Agent skills**
+
+- The skills are corrected: `include` takes a list and never goes with `select`, a Next.js app imports the named export `avClient`, a compound unique key is written flat, and a Resource's `fields` exemption takes `"read"` or an object.
+- New recipes: one after hook shared by two operations, a value only the server writes, an idempotent create, checks that hold on every call in Next.js, a browser that sends no cookies, scripts in a Next.js app, and two apps over one Prisma schema.
 
 ## 1.0.0-rc.23
 
-The current release, published under the `rc` dist-tag (install with `@rc`). The discovery artifact and `config-facts.generated.ts` each get a types file beside them, so a project with `declaration: true` builds at any schema size; SQLite's busy error through better-sqlite3 answers `A2013`; and a `ctx` write whose outcome is unknown costs the request its `A2013`. Upgrading from 1.0.0-rc.22: see [Upgrading](/docs/upgrading#from-100-rc22-to-100-rc23).
+The discovery artifact and `config-facts.generated.ts` each get a types file beside them, so a project with `declaration: true` builds at any schema size; SQLite's busy error through better-sqlite3 answers `A2013`; and a `ctx` write whose outcome is unknown costs the request its `A2013`. Upgrading from 1.0.0-rc.22: see [Upgrading](/docs/upgrading#from-100-rc22-to-100-rc23).
 
 **Generated files**
 
