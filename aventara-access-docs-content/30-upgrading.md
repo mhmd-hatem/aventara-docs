@@ -25,8 +25,9 @@ yours does. Move `@aventara/access`, `@aventara/better-auth-kiosk`, `@aventara/b
 `better-auth` range stays `~1.7.27`. Move the framework to 1.0.0-rc.24 in the same deploy, as the commands below do.
 An earlier framework has two gaps that rules cannot close, and 1.0.0-rc.24 closes both. It runs a nested write's filter on
 a field the caller may never read, so which rows the write changes tells the caller what a sealed or governed column
-holds. And it lets a `$connect` or `$set` from the other side of a relation rewrite a reference the caller may not
-write (`Campaign.notes` for `Note.campaignId`). The framework's own `CHANGELOG.md` says what else its release changes. Then run `npx --no-install avaccess skill` again.
+holds. And where your configuration hides a reference field (`Note.campaignId`), it can let a `$connect` from the other
+side of the relation (`Campaign.notes`) move a row whose reference the caller may not write. The framework's own
+`CHANGELOG.md` says what else its release changes. Then run `npx --no-install avaccess skill` again.
 
 ```sh
 npm install --save-exact @aventara/access@1.0.0-rc.11 @aventara/better-auth-kiosk@1.0.0-rc.11 @aventara/better-auth-onboarding@1.0.0-rc.11 @aventara/core@1.0.0-rc.24 @aventara/nest@1.0.0-rc.24 @aventara/prisma7-adapter@1.0.0-rc.24 @aventara/build@1.0.0-rc.24

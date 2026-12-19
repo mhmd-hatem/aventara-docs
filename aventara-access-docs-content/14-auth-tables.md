@@ -144,7 +144,14 @@ admin app manages the other app's roles and bans that way. A membership's and an
 which organization a user holds which power in, as `userId` and `organizationId` do.
 
 Every look-alike is named in one `ACCESS_AUTH_TABLE_LOOK_ALIKE` warning at startup, with the table it is read as and
-the columns sealed.
+the columns sealed. One table is left out: a service's ownership beacon, a Resource named `AventaraBeacon` or
+`_aventara_beacon` with `namespace` and `value`, and no field beyond those, `id` and `createdAt`. One under that name
+with another column, without `namespace`, or with a relation is warned of. Either way the table is always closed, its
+`value` sealed: a grant on it, by name or through `"*"`, starts and has no effect.
+
+Call the service's beacon model `AventaraBeacon`. Access recognises the table by that name: under another model name
+mapped to the same table it is an ordinary Resource, and your grants can open it. If yours has another name, rename the
+model, leave it out of the rules' schema, or deny every action on it.
 
 A Resource looks like a table:
 
