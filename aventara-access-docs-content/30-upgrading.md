@@ -22,12 +22,12 @@ matches the new release ([the CLI](/docs/registry-and-cli#a-services-commands)).
 yours does. Move `@aventara/access`, `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` and
 `@aventara/better-auth-pi` (the ones you use) to 1.0.0-rc.11 together. Access 1.0.0-rc.11 is tested with
 `@aventara/core` 1.0.0-rc.24 and `better-auth` 1.7.29, and still runs on `@aventara/core` 1.0.0-rc.22 or later; the
-`better-auth` range stays `~1.7.27`. Move the framework to 1.0.0-rc.24 in the same deploy, as the commands below do.
-An earlier framework has two gaps that rules cannot close, and 1.0.0-rc.24 closes both. It runs a nested write's filter on
-a field the caller may never read, so which rows the write changes tells the caller what a sealed or governed column
-holds. And where your configuration hides a reference field (`Note.campaignId`), it can let a `$connect` from the other
-side of the relation (`Campaign.notes`) move a row whose reference the caller may not write. The framework's own
-`CHANGELOG.md` says what else its release changes. Then run `npx --no-install avaccess skill` again.
+`better-auth` range stays `~1.7.27`. Move the framework to 1.0.0-rc.24 in the same deploy, as the commands below do:
+anyone with rules on framework 1.0.0-rc.23 or earlier should upgrade. An earlier framework has two security gaps, and
+1.0.0-rc.24 closes both. It runs a nested write's filter on a field the caller may never read, so which rows the write
+changes tells the caller what a sealed or governed column holds. And it lets a `$connect`, `$disconnect` or `$set` from
+the other side of a relation (`Campaign.notes`) rewrite a reference the caller may not write (`Note.campaignId`). The
+framework's own `CHANGELOG.md` says what else its release changes. Then run `npx --no-install avaccess skill` again.
 
 ```sh
 npm install --save-exact @aventara/access@1.0.0-rc.11 @aventara/better-auth-kiosk@1.0.0-rc.11 @aventara/better-auth-onboarding@1.0.0-rc.11 @aventara/core@1.0.0-rc.24 @aventara/nest@1.0.0-rc.24 @aventara/prisma7-adapter@1.0.0-rc.24 @aventara/build@1.0.0-rc.24
