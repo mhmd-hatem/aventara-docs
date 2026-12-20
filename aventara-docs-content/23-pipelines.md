@@ -185,7 +185,7 @@ root guard
 client guard           (returns false: 403 A4001)
 ```
 
-An `after` hook does not run when the operation fails; the failure goes to the filters. A guard, a pipe or a validator that refuses the operation runs no interceptor and no hook; a thrown error still goes to the filters. A failure the framework's own validation finds (an unknown field, a bad type, a required create field the caller left out) never reaches the stages or the filters.
+An `after` hook does not run when the operation fails; the failure goes to the filters. A guard, a pipe or a validator that refuses the operation runs no interceptor and no hook; a thrown error still goes to the filters. With a policy, an interceptor cannot turn a failed write into a success, since part of it may already be written: it sees the error, and the call fails with it, a conflict (`A2008`) included. Catch a conflict where you call the operation. A failure the framework's own validation finds (an unknown field, a bad type, a required create field the caller left out) never reaches the stages or the filters.
 
 ### A unique operation that finds no row
 

@@ -19,7 +19,7 @@ Ask what your code needs to know, and when.
 - **It fills in a field's value**: **compute**.
 - **It checks stored rows before the write, and must still hold at commit** (a ticket must still be open): a **`before` hook**, with `forceTransaction: true` on the operation.
 - **It needs a value the operation computes or writes** (a recomputed total, the new row's id): an **`after` hook**. It gets the written row's identifiers as `ctx.$written` with or without a transaction; set `forceTransaction: true` when a throw must roll the write back, or when the hook's own writes must commit with it. When the value is settled only after several steps, or another step can still change it, use the Resource's **transaction `after` hook** (`resources.<R>.transactions.pipelines.hooks.after`), which runs after every step. A throw there rolls the whole transaction back.
-- **It wraps the execution** (timing, `try`/`catch`, `AsyncLocalStorage`, an answer from a cache, a different result): an **interceptor**. It cannot retry: `next()` runs once.
+- **It wraps the execution** (timing, `try`/`catch`, `AsyncLocalStorage`, an answer from a cache, a different result): an **interceptor**. It cannot retry: `next()` runs once. With a policy, it cannot turn a failed write into a success either: the call fails with the write's error.
 - **It turns an error into an answer**: a **filter**. It cannot turn a failure into a success.
 - **It judges the whole plan** (at most one delete per plan): a Resource **transaction guard**.
 

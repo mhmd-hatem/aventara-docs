@@ -261,6 +261,10 @@ A unique constraint (a duplicate `email`), a missing parent row, or a write that
 
 A list asked for more than the limit. Page with `limit` and `offset` (or `cursor`), or raise `limits.maxListLimit` in [the configuration](/docs/config-reference#limits). The same code covers `V1013` (nesting deeper than 12) and `V1015` (more than 50 boolean nodes in a `where`).
 
+## `A2004` / `V1012` with a policy: a record changed in two places
+
+With a policy, one request may change a given record in one place. Two nested entries that may change the same record (the same post in `$connect` and `$upsert`, two `$connectOrCreate` of one new category, one record named by `id` and another by `slug`) are refused before anything runs, with the issue at the second entry. Send the second change as its own step of a transaction ([Relations and nested writes](/docs/relations-and-nested-writes#with-a-policy-one-request-one-place-per-record)).
+
 ## `A2004` / `V1007` on a unique operation
 
 `find.unique`, `update.unique`, `delete.unique` and `upsert.unique` need `where` to be exactly one identifier (`{ id: 1 }` or `{ email: "..." }`). `{ name: "Ada" }` answers `Unique selector must exactly match one active identifier on Resource "User".` Use `find.first` for a non-unique match. A unique field the layer may not filter on (write-only, `filter` exempted, or a Pick without `"filter"`) is not an identifier there, so selecting by it answers the same.
