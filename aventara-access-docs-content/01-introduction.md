@@ -107,6 +107,9 @@ Released beside `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding
   `jwks` table, so two apps can share one schema ([Two apps in one schema](/docs/auth-tables#two-apps-in-one-schema)).
 - A create or update grant that names a field of an opened Better Auth table Access never writes (any `User` field but
   `role`) is refused at startup. Before, the app started and each such write failed.
+- Move the framework to `1.0.0-rc.24` with it: anyone with rules on 1.0.0-rc.23 or earlier should. It fixes eight security
+  gaps in writes under a policy, and refuses a request that changes one record in two places (`422 A2004`)
+  ([Upgrading](/docs/upgrading)).
 - `createAccess` runs Better Auth's cookie integration (`nextCookies()`) last, wherever you list it.
 - A refused `POST /link/pi` says what the conflict is; the code stays `PI_ACCOUNT_CONFLICT`.
 

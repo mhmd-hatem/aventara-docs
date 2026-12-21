@@ -14,7 +14,7 @@ Access goes into an Aventara app. Create one with the Aventara CLI, then add Acc
 | | Supported |
 |---|---|
 | Node.js | `^22.23.4 \|\| >=24.22.1` |
-| Aventara framework | `1.0.0-rc.22` or later; tested on `1.0.0-rc.24`, the release to run: it closes two gaps in nested writes that rules cannot ([Upgrading](/docs/upgrading)). A framework before 1.0.0-rc.22 refuses Access before it listens. |
+| Aventara framework | `1.0.0-rc.22` or later; tested on `1.0.0-rc.24`, the release to run: it closes security gaps in writes under a policy that rules cannot ([Upgrading](/docs/upgrading)). A framework before 1.0.0-rc.22 refuses Access before it listens. |
 | Better Auth | `~1.7.27`: 1.7.27 or any later 1.7 patch. Tested on 1.7.29. |
 | Package type | ESM (`"type": "module"`) |
 

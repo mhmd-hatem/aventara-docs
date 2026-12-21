@@ -23,11 +23,33 @@ yours does. Move `@aventara/access`, `@aventara/better-auth-kiosk`, `@aventara/b
 `@aventara/better-auth-pi` (the ones you use) to 1.0.0-rc.11 together. Access 1.0.0-rc.11 is tested with
 `@aventara/core` 1.0.0-rc.24 and `better-auth` 1.7.29, and still runs on `@aventara/core` 1.0.0-rc.22 or later; the
 `better-auth` range stays `~1.7.27`. Move the framework to 1.0.0-rc.24 in the same deploy, as the commands below do:
-anyone with rules on framework 1.0.0-rc.23 or earlier should upgrade. An earlier framework has two security gaps, and
-1.0.0-rc.24 closes both. It runs a nested write's filter on a field the caller may never read, so which rows the write
-changes tells the caller what a sealed or governed column holds. And it lets a `$connect`, `$disconnect` or `$set` from
-the other side of a relation (`Campaign.notes`) rewrite a reference the caller may not write (`Note.campaignId`). The
-framework's own `CHANGELOG.md` says what else its release changes. Then run `npx --no-install avaccess skill` again.
+anyone with rules on framework 1.0.0-rc.23 or earlier should upgrade. Access runs your rules as the framework's policy,
+so the framework's fixes to writes under a policy are fixes to your app. Before 1.0.0-rc.24:
+
+- a nested write's filter or selector could name a field the caller may not read, and which rows it changed told the
+  caller what a sealed or governed column holds;
+- a `$connect`, `$disconnect` or `$set` from the other side of a relation (`Campaign.notes`) could rewrite a reference
+  the caller may not write (`Note.campaignId`);
+- a to-many `$update` or `$delete` inside a to-one nested `$update` could change or remove rows outside the caller's
+  scope, through an ordinary `where: { userId: me.id }` update grant (1.0.0-rc.10 and later);
+- a row a nested write created could be left unchecked, and an entry that names its row by another unique key (`slug`,
+  `email`) could change another row than the one the rules were asked about;
+- an upsert could run the branch the rules had not checked (PostgreSQL), and an `update.first` could store a change the
+  rules refuse (1.0.0-rc.19 and later);
+- an interceptor that answers for a failed write (`try { return await next(); } catch { … }`) could leave that write
+  saved, unchecked.
+
+1.0.0-rc.24 also changes what a write may send under a policy, and Access is one:
+
+- one request changes a record in one place. A write whose nested entries may change the same record twice (two
+  `$connectOrCreate` of one new tag, a `$connect` and an `$upsert` of one note) is refused with `422 A2004` before
+  anything runs: send the second change as its own step of a transaction;
+- `update.many` and `update.count` with a nested write, and a nested write beside a change of the record's primary
+  identifier, are refused (`A4002`);
+- an interceptor can no longer turn a failed write into a success, a conflict (`A2008`) included: catch the error where
+  you call the operation.
+
+The framework's own `CHANGELOG.md` has the details. Then run `npx --no-install avaccess skill` again.
 
 ```sh
 npm install --save-exact @aventara/access@1.0.0-rc.11 @aventara/better-auth-kiosk@1.0.0-rc.11 @aventara/better-auth-onboarding@1.0.0-rc.11 @aventara/core@1.0.0-rc.24 @aventara/nest@1.0.0-rc.24 @aventara/prisma7-adapter@1.0.0-rc.24 @aventara/build@1.0.0-rc.24
