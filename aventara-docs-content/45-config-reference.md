@@ -312,6 +312,8 @@ type AvConfigExemptions = {
 | a list | hide the listed entries one level down | expose only the listed entries one level down |
 | an object | one level deeper; what it does not name is exposed | one level deeper; what it does not name is closed |
 
+A Resource's `fields` takes `"read"` or an object only, never a list or `true` (`CONFIG_INVALID_TYPE`): `fields: { id: true, name: true }`.
+
 | Field kind | Capabilities | Token lists |
 |---|---|---|
 | scalar | `select`, `filter`, `order`, `orderNulls`, `create`, `update` | `filter`: operators; `create`, `update`: directives |

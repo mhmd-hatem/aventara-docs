@@ -97,7 +97,7 @@ section: about
 
 **Reference Field.** A scalar field that holds a relation's reference on the referencing Resource, such as `authorId` for `author`. Setting it and its own relation in one record is refused (`V1012`). See [Relations and nested writes](/docs/relations-and-nested-writes#writing-relations).
 
-**Reference Write Limit.** A data source's statement that one record writes its relations either all as relations or all through their reference fields. Prisma states it, and the Contract carries it as `referenceWrites: "uniform"`; a record that mixes the two is refused (`V1012`).
+**Reference Write Limit.** A data source's statement that one record writes its relations either all as relations or all through their reference fields. Prisma states it, and the Contract carries it as `referenceWrites: "uniform"`; a record that mixes the two is written with every reference as a link, and refused (`V1012`) only when one of them cannot be. See [Relations and nested writes](/docs/relations-and-nested-writes#writing-relations).
 
 **Request id.** The correlation id of a request: the client's `Aventara-Request-Id` or one the framework generates; always on the response.
 

@@ -199,6 +199,12 @@ A stage receives one object:
 
 A stage may return a promise. An upsert has no compute phase of its own: its `create` branch is filled by `compute.create` and its `update` branch by `compute.update`, both before the one database call.
 
+### A reference filled on the server
+
+A `compute.create` may fill a reference field, such as `authorId` from the signed-in user. Callers can still link the record's other relations as relations (`category: { $connect: { id: 2 } }`): Aventara writes the computed `authorId` as a link beside them, and an author whose row does not exist answers `A2003`. The field grants and the policy see the record as your code wrote it.
+
+A computed reference that cannot be written as a link answers `500` `A3004` when the caller links another relation in the same record, and the diagnostic says "mixed reference forms": a one-to-one reference (`userId @unique`), a `null` at create, a field two relations share, or part of a composite reference. There, have callers send the other references as fields (`categoryId: 2`).
+
 ## Recipe 3: write-only input that fills another field
 
 The `password` field above is accepted on create and update and is not stored or returned (`select: false`, and the framework strips virtual fields before the database call). Its value reaches the `passwordHash` compute stages through `data`:

@@ -1,6 +1,6 @@
 ---
 title: "Example: recipes"
-description: Short copy-paste recipes for the generated client - a pagination loop, a search box, create with a relation, an optimistic update and a counting badge.
+description: Short copy-paste recipes for the generated client - a pagination loop, a search box, create with a relation, an idempotent create, an optimistic update and a counting badge.
 order: 72
 section: examples
 ---
@@ -133,7 +133,25 @@ Real result:
 
 Other directives: `$create`, `$connect`, `$disconnect`, `$set`, `$update`, `$delete`, `$upsert`. Creating an author together with a post works the same way from the other side: `data: { email, posts: { $create: { title: "nested" } } }`. When the later step needs a generated id from an earlier one, use a [transaction](/docs/transactions) with `$ref`.
 
-## 4. Optimistic update
+## 4. Idempotent create
+
+A create that may be sent twice (an offline queue, a retry after a timeout) carries a key the client chooses, under a `@@unique`. The second create meets the constraint and throws `AvConflictError` with `A2008`: the row is already there, so the retry is done. An `AvTransportError` means no answer arrived: send it again.
+
+```ts
+import avClient, { AvConflictError } from "./api/AvClient";
+
+// Like has @@unique([postId, userId]): the same like sent twice is saved once.
+export async function likePost(postId: number, userId: number) {
+  try {
+    await avClient.Like.create.one({ data: { postId, userId }, select: ["id"] });
+  } catch (error) {
+    if (error instanceof AvConflictError && error.code === "A2008") return;
+    throw error;
+  }
+}
+```
+
+## 5. Optimistic update
 
 Show the change immediately, send it, adopt the server's answer, and roll back on failure. Results are `readonly`, so build new objects:
 
@@ -169,7 +187,7 @@ await authed.Post.update.unique({ where: { id }, data: { views: { $increment: 1 
 
 A failed call throws a [typed error](/docs/client-errors): `AvAuthError` when the guard refuses, `AvNotFoundError` if the row is gone, `AvTransportError` offline.
 
-## 5. Counting badge
+## 6. Counting badge
 
 One cheap `count`, refreshed on an interval:
 

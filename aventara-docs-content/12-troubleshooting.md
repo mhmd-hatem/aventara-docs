@@ -183,7 +183,8 @@ A [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine) is conf
 
 - A governed field is in `select` or a filter. A governed field is checked on every row the request reaches, and one row the caller cannot read refuses the whole request. Add a `where` that limits the rows, or fix the engine's grant.
 - An update changes a field the read scope reads (`authorId`, `published`) and moves the row out of what the caller may read.
-- The engine's `fieldsOf({ access: "write" })` does not list a field the write sends, a relation written through `$create` or `$connect` included.
+- The engine's `fieldsOf({ access: "write" })` does not list a field the write sends, a relation written through `$create` or `$connect` included. A link made from the other side counts too: `Campaign.update.unique` with `notes: { $connect: [...] }` rewrites `Note.campaignId`, so the caller needs the write grant on that field ([Nested writes](/docs/policies#nested-writes)).
+- A nested write's `where` or unique selector names a field the caller may not read. It is checked as a top-level filter is.
 - `principal` returned `null` or the wrong user: check what `state` seeds into `ctx.$state` ([NestJS host](/docs/nestjs-host#request-state-what-your-middleware-found)).
 
 ## Server does not start
@@ -206,6 +207,8 @@ A database failure that Aventara could not classify as something the caller can 
 ## `A3004`: a server pipeline produced invalid arguments
 
 One of your [pipes](/docs/pipelines#what-a-pipe-may-and-may-not-do) returned arguments that the server's own contract refuses (a field the Resource does not have, a wrong type). The caller gets only the generic message; the log line names the pipe, the operation and the field. Fix the pipe.
+
+When the diagnostic says "mixed reference forms", a pipe, a `compute.create` or a `before` hook wrote a reference field that cannot be written as a link beside a relation the caller linked. See [A reference filled on the server](/docs/computed-fields#a-reference-filled-on-the-server).
 
 ## `delete.many` is "not available"
 
@@ -252,11 +255,15 @@ If a [pipe](/docs/pipelines) fills the field on the server (a `tenantId` from th
 
 ## `A2008` on create
 
-A unique constraint (a duplicate `email`), a missing parent row, or a write that would leave a child without its required parent (for example a `$disconnect` on a required relation). It fails the same way when retried unchanged; change the data. In a transaction, `cause.operation` is the failing step and the whole plan rolls back.
+A unique constraint (a duplicate `email`), a missing parent row, or a write that would leave a child without its required parent (for example a `$disconnect` on a required relation). So does linking a one-to-one target that another row holds, from the side that holds the reference. It fails the same way when retried unchanged; change the data. In a transaction, `cause.operation` is the failing step and the whole plan rolls back.
 
 ## `A2009` / `V1014`: "limit exceeds maxListLimit (250)"
 
 A list asked for more than the limit. Page with `limit` and `offset` (or `cursor`), or raise `limits.maxListLimit` in [the configuration](/docs/config-reference#limits). The same code covers `V1013` (nesting deeper than 12) and `V1015` (more than 50 boolean nodes in a `where`).
+
+## `A2004` / `V1012` with a policy: a record changed in two places
+
+With a policy, one request may change a given record in one place. Two nested entries that may change the same record (the same post in `$connect` and `$upsert`, two `$connectOrCreate` of one new category, one record named by `id` and another by `slug`) are refused before anything runs, with the issue at the second entry. Send the second change as its own step of a transaction ([Relations and nested writes](/docs/relations-and-nested-writes#with-a-policy-one-request-one-place-per-record)).
 
 ## `A2004` / `V1007` on a unique operation
 
@@ -264,7 +271,7 @@ A list asked for more than the limit. Page with `limit` and `offset` (or `cursor
 
 ## `A2004` / `V1008`: "select and include are mutually exclusive" or "is not selectable"
 
-Use `select` or `include`, not both. A field made write-only by [exposure](/docs/exposure) (its `select` exempted) cannot be selected. To-many relations cannot be selected or included at the top level of `create.many` and `update.many` (to-one relations can, and a to-many nested inside an included to-one is allowed; see [Bulk variants differ](/docs/operations-reference#bulk-variants-differ)).
+Use `select` or `include`, not both. An empty `select: []` is refused too: leave `select` out for the default fields. A field made write-only by [exposure](/docs/exposure) (its `select` exempted) cannot be selected. To-many relations cannot be selected or included at the top level of `create.many` and `update.many` (to-one relations can, and a to-many nested inside an included to-one is allowed; see [Bulk variants differ](/docs/operations-reference#bulk-variants-differ)).
 
 ## `A2004` / `V1009`: cursor
 

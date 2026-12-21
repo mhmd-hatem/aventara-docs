@@ -9,7 +9,7 @@ section: reference
 
 Two commands: `aventara` scaffolds the server, on NestJS or Next.js; `avclient` sets up a separate frontend and generates its typed client. Both are run once through `npx` (or installed globally); neither is a runtime dependency of your application.
 
-The examples use the `@rc` tag, which points to the newest release candidate (`1.0.0-rc.23`).
+The examples use the `@rc` tag, which points to the newest release candidate (`1.0.0-rc.24`).
 
 ```bash
 npx @aventara/cli@rc <command>        # or: npm i -g @aventara/cli@rc
@@ -46,7 +46,7 @@ aventara: no initial commit: /path/to/repo is inside a git repository already; c
 aventara: no initial commit: git has no user.name and user.email set; set them, then commit the project yourself.
 ```
 
-Every `new` and `init` run prints the version it pins first: `Aventara 1.0.0-rc.23`. When the registry's tag for that channel (`rc` or `latest`) names a newer release, the line says so and gives a command that takes it; a release-age delay is the usual cause ([Installation](/docs/installation)). The lookup happens once the run passes its checks, reads the registry's tags only, gives up after a moment, and prints nothing more when offline. The frontend's next step names `@aventara/client` at the same exact version.
+Every `new` and `init` run prints the version it pins first: `Aventara 1.0.0-rc.24`. When the registry's tag for that channel (`rc` or `latest`) names a newer release, the line says so and gives a command that takes it; a release-age delay is the usual cause ([Installation](/docs/installation)). The lookup happens once the run passes its checks, reads the registry's tags only, gives up after a moment, and prints nothing more when offline. The frontend's next step names `@aventara/client` at the same exact version.
 
 #### Inside a pnpm workspace
 
@@ -70,6 +70,8 @@ npx @aventara/cli@rc new my-app --host next --yes -- --tailwind
 ```
 
 Runs `create-next-app@16 <name> --ts --app --src-dir --import-alias "@/*" --use-<npm|pnpm> --skip-install`, then `aventara init`'s steps over the new app, then the install and the commit. create-next-app asks its own questions on your terminal. With `--yes` it takes its defaults (it is given `--yes` too), which is also what a run without a terminal needs. Its own flags go after `--`, passed as they are. `--skip-git` becomes its `--disable-git`. `--host` defaults to `nest`. What it writes is on [Next.js host](/docs/nextjs-host#what-it-writes).
+
+`create-next-app@16` installs the newest Next.js 16. `AVENTARA_NEXT_VERSION` set to a create-next-app version runs that one instead: `AVENTARA_NEXT_VERSION=16.4.6 npx @aventara/cli@rc new my-app --host next` runs `create-next-app@16.4.6`, which installs `next` 16.4.6. Keep it inside `@aventara/next`'s range, `>=16.4.5 <17`.
 
 ### aventara init
 
@@ -121,7 +123,7 @@ aventara: this project is already initialized: src/app.module.ts uses AventaraMo
 
 For a project with no ORM yet: `prisma/schema.prisma` (a `User` model), `prisma.config.ts`, `src/prisma.service.ts`, `src/aventara.config.ts` (the configuration as a plain value, with no adapter), `src/aventara.adapter.ts` (the adapter's description), one edit each to `src/app.module.ts`, `src/main.ts` and `test/app.e2e-spec.ts`, `.env` (`DATABASE_URL` and `CORS_ORIGINS`), `.gitignore` (which lists `.env`, `/src/generated/` and the SQLite files), and `package.json` (the `@aventara/*` packages at the CLI's version, `@aventara/build` among them as a dev dependency, Prisma and the driver at the adapter's range `^7.10.1` (the first install takes the newest Prisma 7, never Prisma 8; a project that already has Prisma keeps its versions), the `aventara:prepare` script, which ends with `aventara-build`, the `postinstall` script, and `prebuild`, `prestart`, `prestart:dev` and `prestart:debug` scripts that run `aventara:prepare` so building or starting regenerates the discovery artifact first). The generated `src/generated/**` is rebuilt by `aventara:prepare` and is never edited. In a project whose Prisma client is already generated into `src/generated`, Aventara's generated files go to `src/aventara/` instead, because `prisma generate` empties its own output directory, and `.gitignore` gets the one `/src/aventara/` line. With Prisma already present your schema, Prisma config and service are reused and never written, and `.env` only gets the `CORS_ORIGINS` line appended.
 
-In a Next.js app it writes `src/aventara/config.ts`, `src/aventara/adapter.ts`, `src/aventara/server.ts`, `src/app/api/[...aventara]/route.ts`, `src/instrumentation.ts` (never replacing one of yours: the lines to add are printed), `src/prisma.ts`, Prisma's schema and config, `serverExternalPackages` in `next.config.ts` (printed instead when the config already lists them or is written another way), `.env`, `.gitignore` (which also lists the generated `src/aventara/generated/`, `src/aventara/client.ts` and `src/aventara/universal.ts`), and `package.json` (`@aventara/core`, `@aventara/next`, the adapter, `@aventara/build`, `server-only`, Prisma, and `aventara:prepare` ending in `aventara-build --client`, run by `postinstall` and `prebuild`). No CORS, no proxy file and no MCP route. See [Next.js host](/docs/nextjs-host#what-it-writes).
+In a Next.js app it writes `src/aventara/config.ts`, `src/aventara/adapter.ts`, `src/aventara/server.ts`, `src/app/api/[...aventara]/route.ts`, `src/instrumentation.ts` (never replacing one of yours: the lines to add are printed), `src/prisma.ts`, Prisma's schema and config, `serverExternalPackages` in `next.config.ts` (printed instead when the config already lists them or is written another way), `.env`, `.gitignore` (which also lists the generated `src/aventara/generated/`, `src/aventara/client.ts` and `src/aventara/universal.ts`), and `package.json` (`@aventara/core`, `@aventara/next`, the adapter, `@aventara/build`, `server-only`, Prisma, and `aventara:prepare` ending in `aventara-build --client`, run by `postinstall` and `prebuild`). When the app has an `eslint.config.*`, the same generated files join its `globalIgnores` list; a config without such a list is left as it is, and the lines to add are printed. No CORS, no proxy file and no MCP route. See [Next.js host](/docs/nextjs-host#what-it-writes).
 
 The `src/main.ts` edit enables CORS for the origins in `CORS_ORIGINS` (default `http://localhost:5173,http://localhost:3001`; unset or empty means CORS off) and adds a commented-out platform rate limiter. If `main.ts` already configures CORS it is left alone, and if it has no `const app = await NestFactory.create(...)` line, the lines are printed instead ([Add to an existing project](/docs/existing-project#what-it-changes-in-maints-and-env)). See [Rate limiting](/docs/limits-and-safety#rate-limiting).
 
