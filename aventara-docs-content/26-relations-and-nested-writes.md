@@ -136,6 +136,7 @@ When a [policy](/docs/policies) is configured, one request may change a given re
 | `$set` beside `$update`, `$upsert`, `$delete` or `$disconnect`, or `$set` not written first | `$set` first or alone, the rest as another step |
 | A to-one relation with two directives (`$delete` before `$create` is accepted where the related record holds the reference) | one directive each step |
 | An update that also changes its own row through a relation that leads back to it | two steps |
+| With an engine that lists the related Resource's update in `afterChecks`: a nested `$update` of rows that refer to a key the same request changes, through another relation than the one that changes it (a folder's `code` changed in one entry, a desk's documents that refer to it by `code` updated in another), or beside a key changed to a value the request does not state (`id: { $increment: 1 }`) | change the key in one request, then send the nested `$update` in a second one |
 | `update.many` or `update.count` with a nested write (the Prisma 7 adapter offers none there: `422` `A2004` / `V1006`, with or without a policy; an adapter that offers one gets `403` `A4002`) | `update.unique` for each record |
 
 Send the steps in one transaction, so all of them are saved or none. Two posts that share a new category:

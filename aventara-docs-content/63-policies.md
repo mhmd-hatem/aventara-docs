@@ -607,6 +607,19 @@ Every refusal the policy makes answers `A4002`, HTTP `403`, and the client throw
 
 Compare `A4001`, which stays the code of a guard's denial. A stage may also throw `new AvError("A4002", ...)` itself ([Error codes](/docs/error-codes#a4002)).
 
+## Known issues
+
+These are known in 1.0.0-rc.24.
+
+<!-- PENDING: the NULL-scope text below is under review; final wording to come. -->
+**A row whose field is `NULL` can be treated as inside a scope (security).** Under a policy, a row whose field is `NULL` where a scope or a per-row field grant tests it can be treated as inside the scope or grant: a nested write may change, delete, link or unlink it, and a read may return it or a field of it. A row holding any other value outside the scope is refused as it should be. 1.0.0-rc.4 to 1.0.0-rc.24 are affected; the fix is planned for 1.0.0-rc.25. Way around: make every field a scope or field grant tests required (`NOT NULL`), and do not reach it through an optional relation.
+
+**A nested `$update` can miss a row another request changes.** With a policy whose engine lists the Resource's update in `afterChecks`, a to-many nested `$update` is held to the rows as the policy read them. If another request changes one of those rows between that read and the write, the entry no longer matches it, so the row is left as it is and the write still answers `200`. Way around: where the change must land, read the result back, or update each row with its own `update.unique` that states the values you expect beside the identifier, in one transaction: a row that changed then answers `A2003` and the transaction rolls back.
+
+**A `$set` can unlink a row that joins in the meantime.** Under a policy, a to-many `$set` unlinks the rows the policy was asked about and any row that joins the relation after that question, even one outside the caller's update scope, and answers `200`. Way around: name the rows to unlink with `$disconnect`, and add rows with `$connect`, instead of `$set`.
+
+**Under `relationMode = "prisma"`, a key change can carry a row moved in the meantime.** Without foreign keys, when a write changes its row's key beside a nested `$update` of the rows that refer to it, another request may move a row to the new key between the policy's read and the write. The nested `$update` then applies to that row too, and the after check reads it as it was before. The row ends under the caller's renamed row; no row of another parent is written. Way around: change the key in one request and send the nested `$update` in a second one.
+
 ## What a policy does not do
 
 - It does not check `framework.application` calls that name no principal, calls a stage makes through `ctx`, or `ctx.$sql`. They are server code.
