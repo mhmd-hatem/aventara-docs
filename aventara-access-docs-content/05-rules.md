@@ -149,7 +149,11 @@ grant's options are `name`, `where`, `in`, `fields`, `after` and `write: { excep
 - Any grant that matches allows. Any deny that matches wins over every grant. The order of rules never matters.
 - `in: "campaign"` means the subject holds its role on the row's `campaign`.
 - `if: { origin: "agent" }` matches an AI agent's request through the framework's MCP endpoint. The other origins are
-  `client` (a user's request) and `application` (your server's own).
+  `client` (a user's request) and `application` (your server's own). The policy decides an `application` call only when it names a principal
+  (`framework.application.*` with `{ as }`). A pipeline stage's own calls through `ctx` are never checked: no grant is
+  needed for them, and no deny or field lock applies, so the stage keeps its own invariants. Denying `update` on a
+  Resource `if: { origin: "client" }` and again `if: { origin: "agent" }` leaves its updates to your hooks (a count only
+  a hook keeps, for example).
 - The principal is an object, an instance of a class included. An array, a function or a primitive is anonymous. Its
   values are read from its own properties, never from its prototype.
 
@@ -495,7 +499,10 @@ checked after the write) and `paths` (the relation paths and operators each rule
 else is refused with `ACCESS_QUESTION_INVALID`.
 
 Each rule matches what Prisma's `findMany({ where })` would return for it: NULL matches no comparison, `not`
-included. To refuse NULL too, say so: `{ OR: [{ status: { not: "PUBLISHED" } }, { status: null }] }`.
+included. To refuse NULL too, say so: `{ OR: [{ status: { not: "PUBLISHED" } }, { status: null }] }`. Framework
+1.0.0-rc.4 to 1.0.0-rc.24 can take a NULL row as inside a scope (the fix is planned for 1.0.0-rc.25): until then, give
+grants and row roles required fields only ([Upgrading](/docs/upgrading)). The deny shape above is safe: the issue concerns
+grants and scopes that test a nullable field.
 
 - `deny("update", "Post", { where: { status: { not: "PUBLISHED" } } })` does not refuse a post whose `status` is NULL:
   Prisma's query for `{ status: { not: "PUBLISHED" } }` returns no NULL row. `NOT` drops a NULL row the same way, so

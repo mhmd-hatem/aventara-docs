@@ -14,7 +14,7 @@ Access goes into an Aventara app. Create one with the Aventara CLI, then add Acc
 | | Supported |
 |---|---|
 | Node.js | `^22.23.4 \|\| >=24.22.1` |
-| Aventara framework | `1.0.0-rc.22` or later; tested on `1.0.0-rc.23`. An earlier framework refuses Access before it listens. |
+| Aventara framework | `^1.0.0-rc.24`, an optional peer (npm warns about an older one); it still starts on `1.0.0-rc.22` or later; tested on `1.0.0-rc.24`, the release to run: it closes security gaps in writes under a policy that rules cannot ([Upgrading](/docs/upgrading)). A framework before 1.0.0-rc.22 refuses Access before it listens. |
 | Better Auth | `~1.7.27`: 1.7.27 or any later 1.7 patch. Tested on 1.7.29. |
 | Package type | ESM (`"type": "module"`) |
 
@@ -27,7 +27,7 @@ package manager will not move the framework for you. Keep `@aventara/core` and t
 ## Create the app
 
 ```sh
-npx @aventara/cli@1.0.0-rc.23 new <app> --orm prisma7 --db postgresql
+npx @aventara/cli@1.0.0-rc.24 new <app> --orm prisma7 --db postgresql
 cd <app>
 ```
 
@@ -65,7 +65,7 @@ Everything but `@aventara/access` is an optional peer, so install only what the 
 
 | Package | Range | You need it for |
 |---|---|---|
-| `@aventara/access` | `1.0.0-rc.10` (`@rc`) | Everything |
+| `@aventara/access` | `1.0.0-rc.11` (`@rc`) | Everything |
 | `better-auth` | `~1.7.27` | `createAccess`, `aventaraAccess()` and everything built on them. The engine alone (`definePolicies`, `createAccessEngine`) works without it, and type-checks without it with `skipLibCheck: false`. |
 | `@better-auth/oauth-provider` | `~1.7.27` | [Agents over MCP](/docs/agents-mcp), and one audience per service |
 | `@better-auth/cimd` | `~1.7.27` | Agent clients that register by a metadata document URL |
@@ -76,9 +76,9 @@ the other's earlier release.
 
 | Package | Range | You need it for |
 |---|---|---|
-| `@aventara/better-auth-kiosk` | `1.0.0-rc.10` (`@rc`) | Shared tills with staff switching by PIN ([Kiosk mode](/docs/kiosk)) |
-| `@aventara/better-auth-onboarding` | `1.0.0-rc.10` (`@rc`) | Holding users at the door until they finish what your app asks ([Onboarding](/docs/onboarding)). It also needs the `@better-auth/utils` Better Auth brings (`^0.5.0`). |
-| `@aventara/better-auth-pi` | `1.0.0-rc.10` (`@rc`) | Signing Pioneers in with Pi Network ([Pi Network sign-in](/docs/pi-network)). It also needs the `@better-auth/core` Better Auth brings (`~1.7.27`). |
+| `@aventara/better-auth-kiosk` | `1.0.0-rc.11` (`@rc`) | Shared tills with staff switching by PIN ([Kiosk mode](/docs/kiosk)) |
+| `@aventara/better-auth-onboarding` | `1.0.0-rc.11` (`@rc`) | Holding users at the door until they finish what your app asks ([Onboarding](/docs/onboarding)). It also needs the `@better-auth/utils` Better Auth brings (`^0.5.0`). |
+| `@aventara/better-auth-pi` | `1.0.0-rc.11` (`@rc`) | Signing Pioneers in with Pi Network ([Pi Network sign-in](/docs/pi-network)). It also needs the `@better-auth/core` Better Auth brings (`~1.7.27`). |
 
 Install the agent packages, with `@better-auth/core`, at the `better-auth` version the app has. Each `@better-auth/*`
 release needs the `better-auth` and `@better-auth/core` of its own version or later, and without `@better-auth/core`

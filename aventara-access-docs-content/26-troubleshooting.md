@@ -70,7 +70,7 @@ Code `ACCESS_PLUGIN_DUPLICATE`. `createAccess` installs `jwt()` and the Access p
 
 ### Better Auth refuses to start: twoFactor() or onboarding() after aventaraAccess()
 
-Code `ACCESS_OPTIONS_INVALID`. With `aventaraAccess()` and `audit`, list it after `twoFactor()` and `onboarding()` in Better Auth's `plugins`, so a sign-in is recorded only once its second factor is given. `createAccess` puts its plugin last itself.
+Code `ACCESS_OPTIONS_INVALID`. With `aventaraAccess()` and `audit`, list it after `twoFactor()` and `onboarding()` in Better Auth's `plugins`, so a sign-in is recorded only once its second factor is given. `createAccess` puts its plugin after the app's itself.
 
 ### Two users share one principal object
 
@@ -79,6 +79,10 @@ Code `ACCESS_OPTIONS_INVALID`. `principal` must return a new object for each use
 ### Better Auth is not on Prisma's adapter
 
 Code `ACCESS_OPTIONS_INVALID`. Without `prismaAdapter`, nothing ties a table to a Resource by name. Give `resources.authTables` a map of every table Better Auth is built with ([Which Resource is which table](/docs/auth-tables#which-resource-is-which-table)).
+
+### ACCESS_AUTH_TABLE_LOOK_ALIKE names a table of yours
+
+The table is named or shaped like one of Better Auth's, so Access reads it as another app's: the columns the warning names are in no answer, and some take no write. If it is this instance's Better Auth table, name it in `resources.authTables`. If it is your own (a bank's `Account` with an `accessToken`), rename the column or the model ([Look-alikes](/docs/auth-tables#look-alikes-another-better-auths-tables)).
 
 ### A table `resources` opens is missing
 
@@ -275,7 +279,7 @@ Every authorization request must use PKCE with SHA-256 and carry its own paramet
 
 ### KIOSK_DEVICE_NOT_ENROLLED right after a switch
 
-A `call` of `switchUser`, `lock` or `enrollDevice` from a Server Action must set the cookies through your cookie plugin (`nextCookies()`, last in `plugins`). Without it the browser keeps the replaced credential, and the next switch is refused. Call the route from the device instead.
+A `call` of `switchUser`, `lock` or `enrollDevice` from a Server Action must set the cookies through your cookie plugin (`nextCookies()`; in your own `betterAuth()`, last in `plugins`). Without it the browser keeps the replaced credential, and the next switch is refused. Call the route from the device instead.
 
 ### KIOSK_DEVICE_BUSY
 

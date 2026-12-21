@@ -584,3 +584,19 @@ sends `Origin` itself.
 
 With `emailAndPassword` on, anyone who reaches the server can sign up. A server whose users are created another way sets
 `emailAndPassword: { enabled: true, disableSignUp: true }`. A server that signs in no one leaves `emailAndPassword` out.
+
+With `disableSignUp: true`, Better Auth's `signUpEmail` refuses every caller, your own server code included
+(`400`). Create the first user (an admin who then invites or creates the others) from a
+script you run on the server, never from a route:
+
+- **With Better Auth's `admin()` plugin:** `access.api.createUser({ body: { email, password, name, role: "admin" } })`,
+  called without `headers`. Better Auth takes a call without a request or headers as your server's own; with headers it
+  needs an admin's session.
+- **Without it:** in the script, build a second `createAccess` from the app's own options, `passwords` included, with
+  `emailAndPassword: { enabled: true }` in its `betterAuth` block (or Better Auth with `aventaraAccess()` and the same
+  `passwords`). A plain `betterAuth()` hashes with scrypt, and that user could not sign
+  in. Call its `api.signUpEmail({ body: { email, password, name } })`, and set the role with your own database client
+  (`role` is `input: false`, so sign-up cannot set it). The app's own instance keeps sign-up off.
+
+Either way the password is hashed with Access's argon2id ([Passwords](/docs/passwords)). Never insert the user and its
+account row with a hash you made yourself.

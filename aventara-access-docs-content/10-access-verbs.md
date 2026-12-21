@@ -61,8 +61,9 @@ A verb the instance does not serve is left out:
 ## Calling a verb on the server
 
 `call({ args, headers })` runs the verb in the same process, through Better Auth's API, with the request's headers.
-That is how a Server Action signs a user in. Put Better Auth's `nextCookies()` plugin last in `betterAuth.plugins`, and
-it sets the browser's cookie from the answer.
+That is how a Server Action signs a user in. Put Better Auth's `nextCookies()` plugin in `betterAuth.plugins`, and it
+sets the browser's cookie from the answer. Access runs it after every other plugin, `jwt()` and its own included, wherever
+you list it, so Better Auth does not warn that it should be last.
 
 ```ts
 // src/app/sign-in.action.ts
@@ -89,6 +90,21 @@ The call is checked as the route would be:
   `APIError` with the plugin's status and body;
 - the profile's refusals;
 - the audit log, which records the sign-in with origin `client`.
+
+After a Server Action sets cookies (a sign-in, a sign-out, a two-factor step), the page Next.js renders in the same
+response still sees the request's old `Cookie` header in `headers()`: only `cookies()` holds the new one. Reading the
+session there with `headers: await headers()` (`access.state`, `access.api.getSession`) answers the session the action
+replaced, or none. Use the action's own answer (`signIn`'s call resolves the user's id), or end the action with
+`redirect()`, so the next request carries the new cookie. To read the new session in the same render, rebuild the
+`Cookie` header from `cookies()`:
+
+```text
+import { cookies, headers } from "next/headers";
+
+const current = new Headers(await headers());
+current.set("cookie", (await cookies()).toString());
+const session = await access.api.getSession({ headers: current });
+```
 
 `signIn` is no password check. Do not call it to confirm a signed-in user's password before a sensitive action: it
 opens a real session for the user and records a sign-in in the audit log, and a success clears the failed `signIn`

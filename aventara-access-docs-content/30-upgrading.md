@@ -16,6 +16,88 @@ matches the new release ([the CLI](/docs/registry-and-cli#a-services-commands)).
 1.0.0-rc.2 and earlier: on the way from 1.0.0-rc.1 to 1.0.0-rc.2, copy the skill out of
 `node_modules/@aventara/access/skill/` by hand, as that release's README says.
 
+## 1.0.0-rc.10 to 1.0.0-rc.11
+
+1.0.0-rc.11 carries a security fix for a rules' schema that holds two apps' Better Auth tables: take it at once if
+yours does. Move `@aventara/access`, `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` and
+`@aventara/better-auth-pi` (the ones you use) to 1.0.0-rc.11 together. Access 1.0.0-rc.11 is tested with
+`@aventara/core` 1.0.0-rc.24 and `better-auth` 1.7.29, and declares `@aventara/core` `^1.0.0-rc.24` as an optional
+peer, so npm warns when an older framework is installed beside it; it still starts on 1.0.0-rc.22 or later. The
+`better-auth` range stays `~1.7.27`. Move the framework to 1.0.0-rc.24 in the same deploy, as the commands below do:
+anyone with rules on framework 1.0.0-rc.23 or earlier should upgrade. Access runs your rules as the framework's policy,
+so the framework's fixes to writes under a policy are fixes to your app. Before 1.0.0-rc.24:
+
+- a nested write's filter or selector could name a field the caller may not read, and which rows it changed told the
+  caller what a sealed or governed column holds;
+- a `$connect`, `$disconnect` or `$set` from the other side of a relation (`Campaign.notes`) could rewrite a reference
+  the caller may not write (`Note.campaignId`);
+- a to-many `$update` or `$delete` inside a to-one nested `$update` could change or remove rows outside the caller's
+  scope, through an ordinary `where: { userId: me.id }` update grant (1.0.0-rc.10 and later);
+- a row a nested write created could be left unchecked, and an entry that names its row by another unique key (`slug`,
+  `email`) could change another row than the one the rules were asked about;
+- an upsert could run the branch the rules had not checked (PostgreSQL), and an `update.first` could store a change the
+  rules refuse (1.0.0-rc.19 and later);
+- a link on the side that holds a one-to-one's reference (`badge: { holder: { $connect: { id } } }`) unlinked the row
+  that held the target, with nothing checking whether the caller may change that row;
+- an interceptor that answers for a failed write (`try { return await next(); } catch { … }`) could leave that write
+  saved, unchecked.
+
+1.0.0-rc.24 also changes what a write may send under a policy, and Access is one:
+
+- one request changes a record in one place. A write whose nested entries may change the same record twice (two
+  `$connectOrCreate` of one new tag, a `$connect` and an `$upsert` of one note) is refused with `422 A2004` before
+  anything runs: send the second change as its own step of a transaction;
+- `update.many` and `update.count` take no nested write: use `update.unique` for each row. On Prisma 7 such a call
+  answers `422 A2004` (`V1006` at the relation), with or without a policy. With a policy, a nested entry that gives its
+  row another primary identifier, or a write that changes a field related records hold in their own primary
+  identifier, is refused (`A4002`): change the identifier in a step of its own;
+- an interceptor can no longer turn a failed write into a success, a conflict (`A2008`) included: catch the error where
+  you call the operation.
+
+The framework's own `CHANGELOG.md` has the details. Then run `npx --no-install avaccess skill` again.
+
+**Known issue in framework 1.0.0-rc.4 to 1.0.0-rc.24; the fix is planned for 1.0.0-rc.25.** Under a policy, a row
+whose field is `NULL` where a scope or a per-row field grant tests that field can be treated as inside the scope, and be
+written, unlinked, deleted or returned although the rule leaves it out. Until 1.0.0-rc.25, make every field your rules
+test in a `where` (and on related rows: `campaign: { … }`) required (`NOT NULL`), and do not test a path inside a
+`Json` field. A grant that compares with a `me` value that is `null` or `undefined` is dropped by Access and never
+matches, so such a request is refused (`A4002`). The framework's `CHANGELOG.md` has the details.
+
+```sh
+npm install --save-exact @aventara/access@1.0.0-rc.11 @aventara/better-auth-kiosk@1.0.0-rc.11 @aventara/better-auth-onboarding@1.0.0-rc.11 @aventara/core@1.0.0-rc.24 @aventara/nest@1.0.0-rc.24 @aventara/prisma7-adapter@1.0.0-rc.24 @aventara/build@1.0.0-rc.24
+# or, with pnpm:
+pnpm add --save-exact @aventara/access@1.0.0-rc.11 @aventara/better-auth-kiosk@1.0.0-rc.11 @aventara/better-auth-onboarding@1.0.0-rc.11 @aventara/core@1.0.0-rc.24 @aventara/nest@1.0.0-rc.24 @aventara/prisma7-adapter@1.0.0-rc.24 @aventara/build@1.0.0-rc.24
+```
+
+On Next.js, take `@aventara/next@1.0.0-rc.24` in place of `@aventara/nest`; with `mcp`, add `@aventara/mcp@1.0.0-rc.24`,
+and move each frontend's `@aventara/client` to 1.0.0-rc.24. With Pi Network sign-in, add
+`@aventara/better-auth-pi@1.0.0-rc.11`.
+
+- **Two apps' Better Auth tables in one schema** ([Look-alikes](/docs/auth-tables#look-alikes-another-better-auths-tables)).
+  Before, Access read the other app's `Session`, `Account`, `Verification` and `Jwks` tables as ordinary Resources when
+  the two apps' tables had different names, and a grant that reached them (`"*"`, or one naming the table) read
+  session tokens, password hashes, provider tokens, verification values and the JWT signing key. If your rules had such
+  a grant, treat those secrets as read: revoke the other app's sessions, rotate its signing key and its stored provider
+  tokens, and consider a password reset. Now:
+  - those columns are in no answer, and the columns that say whose a row is (`Session.userId`, `Account.providerId`,
+    `User.email`) and the relations that relink it (`User.sessions`) take no write. A create or update grant that
+    names one is refused at startup: take it out of the grant;
+  - Access warns once at startup (`ACCESS_AUTH_TABLE_LOOK_ALIKE`) with every Resource it reads this way. Read the list:
+    a table of your own that is named or shaped like one of Better Auth's has the same columns sealed. Rename the
+    column or the model if it is yours;
+  - a Resource that looks like one of those tables but keeps its secret under a name Access cannot place is refused at
+    startup. The message says which, and what to rename.
+- **`resources.authTables: null`**, for the whole map or one table, no longer refuses a Resource that has the table's
+  columns: it is read as another app's, with the limits above. Set `null` only for a table that is not in the rules'
+  schema, and check the warning's list for a table of this instance's.
+- **A grant naming a field of an opened Better Auth table that Access never writes** (`User.banned` on an update grant)
+  is refused at startup. Before, the app started and every such write failed. `User.role` is the only `User` field a
+  write sets: take the others out of the create or update grant. A grant that only reads them stays as it is.
+- **Better Auth's cookie integration** (`nextCookies()`, `sveltekitCookies()`, `tanstackStartCookies()`) runs last under
+  `createAccess`, wherever you list it, and Better Auth's "should be placed last" warning is gone. Nothing to change.
+- **Pi Network sign-in**: a refused `POST /link/pi` says what the conflict is. The code is still `PI_ACCOUNT_CONFLICT`;
+  code that matched the message matches the code instead.
+
 ## 1.0.0-rc.9 to 1.0.0-rc.10
 
 Move `@aventara/access`, `@aventara/better-auth-kiosk` and `@aventara/better-auth-onboarding` to 1.0.0-rc.10
@@ -283,7 +365,7 @@ Better Auth now refuses to start, with `ACCESS_OPTIONS_INVALID` (Access) or `KIO
 order is wrong:
 
 - With `aventaraAccess()` and `audit`, list `twoFactor()` and `onboarding()` before `aventaraAccess()`. The audit log
-  needs to see a sign-in after those plugins have decided it. `createAccess` puts its plugin last itself.
+  needs to see a sign-in after those plugins have decided it. `createAccess` puts its plugin after the app's itself (only a cookie integration such as `nextCookies()` runs after it).
 - List `twoFactor()` before `kiosk()`. With two-factor on, the kiosk used to clear a user's failed PINs as the session
   made at the password step was created, so the password alone could lift a PIN lockout as often as it liked. It now
   clears them once the sign-in's session still stands when the request has answered (after the code with two-factor,

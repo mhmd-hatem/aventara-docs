@@ -87,7 +87,26 @@ origin: `baseURL`, else `BETTER_AUTH_URL`, or a dynamic `baseURL`'s `fallback`. 
 `ACCESS_OPTIONS_INVALID`.
 
 The issuer is the origin alone, not the path. Two apps on one origin that share a database (and so Better Auth's key
-set) accept each other's tokens. Give each app its own origin, or its own database.
+set) accept each other's tokens. Give each app its own origin, or its own key set: its own database or Postgres schema, or its `jwks` table
+renamed (`jwt: { schema: { jwks: { modelName } } }`).
+
+## Two apps on one database
+
+Two Access instances (two apps, or an app and its admin) can share one database. What works today:
+
+- **Each app has its own origin** (`BETTER_AUTH_URL`). The origin is its tokens' issuer and audience, so neither app
+  accepts the other's tokens.
+- **Each app has its own Better Auth tables**: its own `user`, `session`, `account`, `verification` and `jwks`, for
+  example in a PostgreSQL schema of its own (a second Prisma schema and client that this app's Better Auth reads
+  through, or, in one Prisma file, its tables renamed with `modelName`). Two instances over the same tables share users, sessions and the signing key set.
+- **The framework's Prisma schema** can span several PostgreSQL schemas (Prisma's multi-schema support) and hold the
+  app's own models beside them.
+
+The schema the rules are built from can also hold another app's Better Auth tables. Access reads a table that is not
+this instance's but looks like Better Auth's as another app's: an ordinary Resource, its secret columns sealed and its
+owner columns never written. Which tables are this instance's, the two layouts (a Prisma file per app with
+`resources: { authTables: null }`, or one Prisma file with one app's tables renamed with `modelName` and
+`jwt: { schema }`), and the startup checks are in [Two apps in one schema](/docs/auth-tables#two-apps-in-one-schema).
 
 ## The levers
 
@@ -107,6 +126,7 @@ set) accept each other's tokens. Give each app its own origin, or its own databa
 | `registry.ownership` | `"first-push"` or `"assigned"` | `"first-push"` |
 | `audit` | `true`, `false` or `{ sink }` ([The audit log](/docs/audit-log)) | off |
 | `resources` | `{ users?, members?, authTables? }` ([Better Auth's tables as Resources](/docs/auth-tables)) | both off |
+| `jwt` | `{ schema }`, the `jwt()` plugin's own `schema`: renames its `jwks` table ([Two apps in one schema](/docs/auth-tables#two-apps-in-one-schema)) | `jwks` |
 | `passwords` | `{ argon2id, legacyScrypt? }` ([Passwords](/docs/passwords)) | `"owasp-minimum"` |
 | `mcp` | `{ resource, openRegistration? }` ([Agents over MCP](/docs/agents-mcp)) | none |
 | `audience` | This service's URL, for tokens addressed to it alone ([One audience per service](/docs/agents-mcp#one-audience-per-service)) | none |
@@ -175,6 +195,11 @@ leaves `access.handler`. Your server's own calls to Better Auth's API with no re
 `createAccess` installs Better Auth's `jwt()` plugin and its own Access plugin (plugin id `aventara-access`). Putting
 either in `betterAuth.plugins` is a type error, and is refused at run time with `ACCESS_PLUGIN_DUPLICATE`. So is a plugin
 that defines one of `jwt()`'s endpoints. Every other Better Auth plugin passes through as it is.
+
+With several plugins that start or hold sessions, list `onboarding()` first, then `bearer({ requireSignature: true })`,
+then `kiosk()`: the onboarding plugin refuses `bearer()` listed before it (while sign-up signs users in), and the kiosk
+refuses it listed after itself. Other plugins keep the order you give them; `createAccess` adds `jwt()` and its own
+plugin after them, and runs a cookie integration (`nextCookies()`) last.
 
 ## What the instance holds
 
@@ -550,7 +575,7 @@ Then `hooks: { before: linkNeedsFreshSession }` in the `betterAuth` block (with 
 Better Auth's tables go into your schema the way Better Auth's docs say. With Prisma,
 `npx auth@~1.7.27 generate --config src/access.ts --yes` writes Better Auth's models (and Access's own tables, when `audit` or
 `registry` is on) into `prisma/schema.prisma`. It reads the module's default export. Then migrate with Prisma and run
-`aventara:prepare` again. Its first run may print a Babel note that an identifier such as `AvComputedFields` "is not
+`aventara:prepare` again. `generate` maps Better Auth's `User` model to the table `user` (`@@map("user")`). If you already ran `prisma db push` from the CLI's next steps, the scaffold's table is still `User`, so this push wants to drop it and create `user`, and Prisma asks before it drops a table that holds rows. On a new project with nothing to keep, let it; to keep the rows on PostgreSQL, rename the table from `User` to `user` in the database first. Run the scaffold's first `db push` after this step to avoid it. Its first run may print a Babel note that an identifier such as `AvComputedFields` "is not
 declared in Babel's scope tracker": a type the discovery artifact re-exports, and harmless.
 
 Access closes Better Auth's tables to every request until you open them ([Better Auth's tables as

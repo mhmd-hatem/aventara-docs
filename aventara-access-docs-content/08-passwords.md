@@ -7,6 +7,12 @@ section: guides
 
 # Passwords
 
+**Access hashes passwords with argon2id, not Better Auth's scrypt.** A hash made with `hashPassword` from
+`better-auth/crypto` (in a seed script, an import, a test fixture) is scrypt, and every sign-in with it fails, with a
+warning in Better Auth's log, unless `passwords: { legacyScrypt: true }` is set. Set a password from server code through
+Better Auth's API instead, which hashes with Access's argon2id: `signUpEmail`, the admin plugin's `createUser` or
+`setUserPassword`, or `setPassword` for a signed-in user who has none.
+
 Better Auth hashes passwords with scrypt. `createAccess` and the Better Auth plugin `aventaraAccess()` hash them with
 argon2id instead. There are three ways to set it up:
 

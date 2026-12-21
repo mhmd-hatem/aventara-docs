@@ -53,6 +53,7 @@ Find a name, then follow the link to the page that defines it.
 | `registry` (`enabled`, `ownership`) | [Namespaces, the registry and the CLI](/docs/registry-and-cli) |
 | `audit` | [The audit log](/docs/audit-log) |
 | `resources` (`users`, `members`, `authTables`) | [Better Auth tables as Resources](/docs/auth-tables) |
+| `jwt` (`schema`) | [Two apps in one schema](/docs/auth-tables#two-apps-in-one-schema) |
 | `passwords` (`argon2id`, `legacyScrypt`) | [Passwords](/docs/passwords) |
 | `mcp` (`resource`, `openRegistration`), `audience` | [Agents over MCP](/docs/agents-mcp) |
 | `crossOrigin` | [Access on the API's own origin](/docs/hosts#access-on-the-apis-own-origin) |
