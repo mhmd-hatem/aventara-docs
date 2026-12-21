@@ -136,7 +136,7 @@ When a [policy](/docs/policies) is configured, one request may change a given re
 | `$set` beside `$update`, `$upsert`, `$delete` or `$disconnect`, or `$set` not written first | `$set` first or alone, the rest as another step |
 | A to-one relation with two directives (`$delete` before `$create` is accepted where the related record holds the reference) | one directive each step |
 | An update that also changes its own row through a relation that leads back to it | two steps |
-| `update.many` or `update.count` with a nested write (`403` `A4002`; the Prisma adapter takes none there anyway) | `update.unique` for each record |
+| `update.many` or `update.count` with a nested write (the Prisma 7 adapter offers none there: `422` `A2004` / `V1006`, with or without a policy; an adapter that offers one gets `403` `A4002`) | `update.unique` for each record |
 
 Send the steps in one transaction, so all of them are saved or none. Two posts that share a new category:
 
