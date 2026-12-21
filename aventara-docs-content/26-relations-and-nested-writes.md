@@ -129,14 +129,14 @@ When a [policy](/docs/policies) is configured, one request may change a given re
 
 | Refused with a policy | Send |
 |---|---|
-| Two `$connectOrCreate` of one new record (two posts sharing a new category) | a step that creates the category, then the write with `$connect` |
+| Two `$connectOrCreate` of one new record (two posts sharing a new category; this worked on 1.0.0-rc.23) | a step that creates the category, then the write with `$connect` |
 | The same record in two entries (`$connect` and `$upsert` of one post) | one entry, or two steps |
 | Records of one Resource named by different keys anywhere in the request (one by `id`, one by `slug`; links too: `$connect` by `id` beside `$connectOrCreate` by `name`, or two new posts linking one author by `id` and by `email`), or one uuid in capitals and in lower case | the same key in every entry, spelled one way (for categories: existing and new ones both by `name`) |
 | Two filters on one Resource, or a filter beside named records | the filter as its own step (`notIn` with the keys you name is accepted) |
 | `$set` beside `$update`, `$upsert`, `$delete` or `$disconnect`, or `$set` not written first | `$set` first or alone, the rest as another step |
 | A to-one relation with two directives (`$delete` before `$create` is accepted where the related record holds the reference) | one directive each step |
 | An update that also changes its own row through a relation that leads back to it | two steps |
-| `update.many` or `update.count` with a nested write (`403` `A4002`) | `update.unique` for each record |
+| `update.many` or `update.count` with a nested write (`403` `A4002`; the Prisma adapter takes none there anyway) | `update.unique` for each record |
 
 Send the steps in one transaction, so all of them are saved or none. Two posts that share a new category:
 
