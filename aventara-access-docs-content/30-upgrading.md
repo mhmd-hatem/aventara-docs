@@ -37,6 +37,8 @@ so the framework's fixes to writes under a policy are fixes to your app. Before 
   `email`) could change another row than the one the rules were asked about;
 - an upsert could run the branch the rules had not checked (PostgreSQL), and an `update.first` could store a change the
   rules refuse (1.0.0-rc.19 and later);
+- a link on the side that holds a one-to-one's reference (`badge: { holder: { $connect: { id } } }`) unlinked the row
+  that held the target, with nothing checking whether the caller may change that row;
 - an interceptor that answers for a failed write (`try { return await next(); } catch { … }`) could leave that write
   saved, unchecked.
 
@@ -53,6 +55,13 @@ so the framework's fixes to writes under a policy are fixes to your app. Before 
   you call the operation.
 
 The framework's own `CHANGELOG.md` has the details. Then run `npx --no-install avaccess skill` again.
+
+**Known issue in framework 1.0.0-rc.4 to 1.0.0-rc.24, fixed in 1.0.0-rc.25.** Under a policy, a row whose field is
+`NULL` where a grant's `where` or a per-row field grant tests that field can be treated as inside the scope, and be
+written, unlinked, deleted or returned although the rule leaves it out. Until 1.0.0-rc.25, make every field your rules
+test in a `where` (and on related rows: `campaign: { … }`) required (`NOT NULL`), and do not test a path inside a
+`Json` field. A rule that compares with a `me` value that is `null` or `undefined` is refused as a server error
+(`A3000`). The framework's `CHANGELOG.md` has the details.
 
 ```sh
 npm install --save-exact @aventara/access@1.0.0-rc.11 @aventara/better-auth-kiosk@1.0.0-rc.11 @aventara/better-auth-onboarding@1.0.0-rc.11 @aventara/core@1.0.0-rc.24 @aventara/nest@1.0.0-rc.24 @aventara/prisma7-adapter@1.0.0-rc.24 @aventara/build@1.0.0-rc.24

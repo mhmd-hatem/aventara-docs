@@ -499,7 +499,9 @@ checked after the write) and `paths` (the relation paths and operators each rule
 else is refused with `ACCESS_QUESTION_INVALID`.
 
 Each rule matches what Prisma's `findMany({ where })` would return for it: NULL matches no comparison, `not`
-included. To refuse NULL too, say so: `{ OR: [{ status: { not: "PUBLISHED" } }, { status: null }] }`.
+included. To refuse NULL too, say so: `{ OR: [{ status: { not: "PUBLISHED" } }, { status: null }] }`. Framework
+1.0.0-rc.4 to 1.0.0-rc.24 can take a NULL row as inside a scope (fixed in 1.0.0-rc.25): until then, test required fields
+only ([Upgrading](/docs/upgrading)).
 
 - `deny("update", "Post", { where: { status: { not: "PUBLISHED" } } })` does not refuse a post whose `status` is NULL:
   Prisma's query for `{ status: { not: "PUBLISHED" } }` returns no NULL row. `NOT` drops a NULL row the same way, so
