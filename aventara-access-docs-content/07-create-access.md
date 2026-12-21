@@ -196,6 +196,11 @@ leaves `access.handler`. Your server's own calls to Better Auth's API with no re
 either in `betterAuth.plugins` is a type error, and is refused at run time with `ACCESS_PLUGIN_DUPLICATE`. So is a plugin
 that defines one of `jwt()`'s endpoints. Every other Better Auth plugin passes through as it is.
 
+With several plugins that start or hold sessions, list `onboarding()` first, then `bearer({ requireSignature: true })`,
+then `kiosk()`: the onboarding plugin refuses `bearer()` listed before it (while sign-up signs users in), and the kiosk
+refuses it listed after itself. Other plugins keep the order you give them; `createAccess` adds `jwt()` and its own
+plugin after them, and runs a cookie integration (`nextCookies()`) last.
+
 ## What the instance holds
 
 | Member | What it is |
@@ -570,7 +575,7 @@ Then `hooks: { before: linkNeedsFreshSession }` in the `betterAuth` block (with 
 Better Auth's tables go into your schema the way Better Auth's docs say. With Prisma,
 `npx auth@~1.7.27 generate --config src/access.ts --yes` writes Better Auth's models (and Access's own tables, when `audit` or
 `registry` is on) into `prisma/schema.prisma`. It reads the module's default export. Then migrate with Prisma and run
-`aventara:prepare` again. Its first run may print a Babel note that an identifier such as `AvComputedFields` "is not
+`aventara:prepare` again. `generate` maps Better Auth's `User` model to the table `user` (`@@map("user")`). If you already ran `prisma db push` from the CLI's next steps, the scaffold's table is still `User`, so this push wants to drop it and create `user`, and Prisma asks before it drops a table that holds rows. On a new project with nothing to keep, let it; to keep the rows on PostgreSQL, rename the table from `User` to `user` in the database first. Run the scaffold's first `db push` after this step to avoid it. Its first run may print a Babel note that an identifier such as `AvComputedFields` "is not
 declared in Babel's scope tracker": a type the discovery artifact re-exports, and harmless.
 
 Access closes Better Auth's tables to every request until you open them ([Better Auth's tables as

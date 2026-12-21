@@ -21,7 +21,8 @@ matches the new release ([the CLI](/docs/registry-and-cli#a-services-commands)).
 1.0.0-rc.11 carries a security fix for a rules' schema that holds two apps' Better Auth tables: take it at once if
 yours does. Move `@aventara/access`, `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` and
 `@aventara/better-auth-pi` (the ones you use) to 1.0.0-rc.11 together. Access 1.0.0-rc.11 is tested with
-`@aventara/core` 1.0.0-rc.24 and `better-auth` 1.7.29, and still runs on `@aventara/core` 1.0.0-rc.22 or later; the
+`@aventara/core` 1.0.0-rc.24 and `better-auth` 1.7.29, and declares `@aventara/core` `^1.0.0-rc.24` as an optional
+peer, so npm warns when an older framework is installed beside it; it still starts on 1.0.0-rc.22 or later. The
 `better-auth` range stays `~1.7.27`. Move the framework to 1.0.0-rc.24 in the same deploy, as the commands below do:
 anyone with rules on framework 1.0.0-rc.23 or earlier should upgrade. Access runs your rules as the framework's policy,
 so the framework's fixes to writes under a policy are fixes to your app. Before 1.0.0-rc.24:
@@ -44,8 +45,10 @@ so the framework's fixes to writes under a policy are fixes to your app. Before 
 - one request changes a record in one place. A write whose nested entries may change the same record twice (two
   `$connectOrCreate` of one new tag, a `$connect` and an `$upsert` of one note) is refused with `422 A2004` before
   anything runs: send the second change as its own step of a transaction;
-- `update.many` and `update.count` with a nested write, and a nested write beside a change of the record's primary
-  identifier, are refused (`A4002`);
+- `update.many` and `update.count` take no nested write: use `update.unique` for each row. On Prisma 7 such a call
+  answers `422 A2004` (`V1006` at the relation), with or without a policy. With a policy, a nested entry that gives its
+  row another primary identifier, or a write that changes a field related records hold in their own primary
+  identifier, is refused (`A4002`): change the identifier in a step of its own;
 - an interceptor can no longer turn a failed write into a success, a conflict (`A2008`) included: catch the error where
   you call the operation.
 
