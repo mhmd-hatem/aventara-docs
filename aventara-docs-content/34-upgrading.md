@@ -11,7 +11,11 @@ Aventara `1.0.0-rc.25` is the twenty-third published release candidate (`1.0.0-r
 
 ## Known issues
 
-**Known in 1.0.0-rc.25.** These three happen on PostgreSQL only: SQLite runs the two requests one after the other.
+**Known in 1.0.0-rc.25.**
+
+**A policy condition on a `Json` field under `NOT`, `every` or `none` answers `A3000`.** In 1.0.0-rc.25, a scope or per-row field grant that compares a `Json` field (for example `meta: "a"`, or `meta: { path: [...], equals: ... }`) inside a to-many `every` or `none`, or under `NOT` (including an Access deny such as `notes: { some: { meta: "a" } }`), is refused with `A3000` on every request to that Resource. It fails closed; nothing leaks. A plain `some` and a top-level `NOT` keep working. Way around: test a non-`Json` field there, or restructure the rule as a plain `some`. A fix for plain `Json` equality is planned for 1.0.0-rc.26; a `Json` *path* test in those positions will stay refused.
+
+The next three happen on PostgreSQL only: SQLite runs the two requests one after the other.
 
 **A nested `$update` can miss a row another request changes.** With a policy whose engine lists the Resource's update in `afterChecks`, a to-many nested `$update` matches a row only while every field the policy read still has the value it read. If another request changes one of those rows between that read and the write, the row is left as it is and the write still answers `200`. Way around: where the change must land, read the result back, or update each row with its own `update.unique` in one transaction plan sent as the caller (a client transaction, or `/_transactions`), stating the values you expect beside the identifier. A row that changed then answers `A2003` (`A4002` if it changed after the policy read it), and the transaction rolls back. A step built with `framework.appTx` is not checked by the policy at all, so there only the expected values in its `where` protect it, and they do.
 

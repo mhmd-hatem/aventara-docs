@@ -32,7 +32,9 @@ Each check is still one statement, a filter on a per-row-readable field runs no 
 
 **Known issues**
 
-- Three issues remain, all on PostgreSQL only: see [Known issues](/docs/upgrading#known-issues).
+- A policy condition on a `Json` field inside a to-many `every` or `none`, or under `NOT` (an Access deny included), answers `A3000` on every request to that Resource. It fails closed; nothing leaks. Test a non-`Json` field there, or write the rule as a plain `some`. A fix for plain `Json` equality is planned for 1.0.0-rc.26.
+- Three more remain, all on PostgreSQL only.
+- See [Known issues](/docs/upgrading#known-issues) for each one and its way around.
 
 ## 1.0.0-rc.24
 
