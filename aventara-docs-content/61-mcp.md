@@ -162,7 +162,11 @@ The "read-only" and "destructive" marks in the tool list are hints for the agent
 
 Without `authorization`, the endpoint takes no token. To keep that safe it only answers callers on the same machine: a loopback address, no proxy forwarding header (`Forwarded`, `X-Forwarded-For`, `X-Real-IP`), and no `Origin` header other than a local one. Anything else gets `403`. This suits local development and an agent running next to your server.
 
-To serve agents over the network, add `authorization`. The endpoint then follows the MCP authorization spec as an OAuth 2.1 protected resource. Your authorization server (Auth0, Keycloak, Clerk, your own) issues the tokens; Aventara only checks them.
+To serve agents over the network, add `authorization`. The endpoint then follows the MCP authorization spec as an OAuth 2.1 protected resource. Your authorization server (Auth0, Keycloak, Clerk, your own) issues the tokens; your `verify` checks them.
+
+> **Your `verify` must check the token's audience.** Aventara passes `verify` the bearer token and trusts what it returns. Check the signature, expiry and issuer, **and that the token's audience (`aud`) is this server's MCP resource URL** (the one in its protected-resource metadata). A token issued for another API that trusts the same authorization server must be refused. A future release will check the audience itself.
+
+`verify` takes the token and returns its claims, or `null` (or `undefined`) to refuse it; it may return a promise. With [jose](https://github.com/panva/jose), `jwtVerify` checks the signature, expiry, issuer and audience in one call:
 
 ```ts
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -180,7 +184,7 @@ export const aventaraConfig = {
         try {
           const { payload } = await jwtVerify(token, jwks, {
             issuer,
-            audience: "https://api.example.com/mcp",
+            audience: "https://api.example.com/mcp", // this endpoint's resource URL: required
           });
           return payload;
         } catch (error) {
@@ -220,8 +224,6 @@ const canWrite: AvGuard = (ctx) =>
 ```
 
 With a [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine) configured, every tool call is checked as an agent request (`origin: "agent"`). `policy.principal` derives the principal from the same `$state`, so it can read `$state.mcp.claims`. The engine can narrow what an agent may do beyond what a client may.
-
-Check the token's audience in `verify` (here `https://api.example.com/mcp`), so a token issued for another service is not accepted.
 
 Behind a proxy or load balancer, the metadata's URLs are built from the request as your platform sees it. Set Express's `trust proxy` (`app.set("trust proxy", 1)`) or Fastify's `trustProxy` option, so they carry `https` and your public host name.
 
