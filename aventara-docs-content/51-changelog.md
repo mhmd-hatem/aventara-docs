@@ -29,7 +29,7 @@ All nine need a `policy` or an `access` provider (Aventara Access included) in t
 
 **Known issues**
 
-- Four issues are known in this release, one of them a security issue under a policy: a row whose field is `NULL` where a scope or per-row grant tests it. See [Known issues](/docs/policies#known-issues) for each one and its way around.
+- Five issues are known in this release, two of them security issues under a policy: a row whose field is `NULL` where a scope or per-row grant tests it, and a policy engine whose `scopeOf` answers `{ OR: [] }` for "no rows" (Aventara Access is not affected). See [Known issues](/docs/policies#known-issues) for each one and its way around.
 
 **Breaking, with a policy**
 

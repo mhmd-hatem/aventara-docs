@@ -7,6 +7,14 @@ section: guides
 
 # Policies
 
+> **Security notice: a policy engine must answer "no access" with `false`, never `{ OR: [] }`**
+>
+> In 1.0.0-rc.4 to 1.0.0-rc.24, a scope answered as `{ OR: [] }`, or as an `AND` that contains one, did not mean "no rows". The database ignores an empty `OR` inside the `AND` that joins a scope to the caller's own filter. A caller could then read, update and delete rows outside the scope. For example, a filtered `find.many` returned every matching row, and `update.count({ where: {} })` wrote every row.
+>
+> **Aventara Access is not affected.** It answers "no access" with `false`.
+>
+> **If you wrote your own policy engine:** return `false` from `scopeOf` when the caller may reach no rows, never `{ OR: [] }` or a condition containing one. 1.0.0-rc.25 fixes this in the framework.
+
 A guard answers one question: may this request run at all. A policy answers three, per Resource and per caller: may this action run, on which rows, and on which fields. Aventara asks them for you on every client and agent request and enforces the answers. You do not write the checks into each operation.
 
 Aventara does not ship an authentication product or a rules language. It hosts a policy engine you provide, through a seam: any object with the right shape (`AvPolicyEngine`). Core never imports it. Without a `policy` key, none of this runs and the Contracts are the same bytes they were.
@@ -612,6 +620,8 @@ Compare `A4001`, which stays the code of a guard's denial. A stage may also thro
 These are known in 1.0.0-rc.24. The last three happen on PostgreSQL only: SQLite runs the two requests one after the other.
 
 **A row whose field is `NULL` can be treated as inside a scope (security).** Under a policy, a row whose field is `NULL` where a scope or a per-row field grant tests that field can be treated as inside the scope, and be written, unlinked, deleted or returned although the scope should leave it out. A row holding any other value outside the scope is refused as it should be. Every release with a policy, 1.0.0-rc.4 to 1.0.0-rc.24, is affected. The fix is planned for 1.0.0-rc.25. Way around: make every field a scope or per-row field grant tests required (`NOT NULL`), including the fields it tests on related rows, and do not test a path inside a `Json` field. A scope that compares against a value that is `null` or `undefined` (a user id that is not set, for example) is refused as a server error (`A3000`).
+
+**A scope answered as `{ OR: [] }` does not mean "no rows" (security).** In 1.0.0-rc.4 to 1.0.0-rc.24, when a policy engine's `scopeOf` answers `{ OR: [] }`, or an `AND` that contains one, the database ignores the empty `OR`, and a caller can read, update and delete rows outside the scope. Aventara Access is not affected: it answers "no access" with `false`. 1.0.0-rc.25 fixes this. Way around: return `false` from `scopeOf` when the caller may reach no rows. See [the security notice](#policies) at the top of this page.
 
 **A nested `$update` can miss a row another request changes.** With a policy whose engine lists the Resource's update in `afterChecks`, a to-many nested `$update` matches a row only while every field the policy read still has the value it read. If another request changes one of those rows between that read and the write, the row is left as it is and the write still answers `200`. Way around: where the change must land, read the result back, or update each row with its own `update.unique` in one transaction plan sent as the caller (a client transaction, or `/_transactions`), stating the values you expect beside the identifier. A row that changed then answers `A2003` (`A4002` if it changed after the policy read it), and the transaction rolls back. A step built with `framework.appTx` is not checked by the policy at all, so there only the expected values in its `where` protect it, and they do.
 
