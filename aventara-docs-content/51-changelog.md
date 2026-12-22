@@ -7,11 +7,33 @@ section: about
 
 # Changelog
 
-`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth, `1.0.0-rc.22` the twentieth, `1.0.0-rc.23` the twenty-first and `1.0.0-rc.24` is the twenty-second (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth, `1.0.0-rc.22` the twentieth, `1.0.0-rc.23` the twenty-first, `1.0.0-rc.24` the twenty-second and `1.0.0-rc.25` is the twenty-third (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+
+## 1.0.0-rc.25
+
+The current release, published under the `rc` dist-tag (install with `@rc`). Two security fixes in how a policy decides which rows a scope or a field grant covers. Upgrading from 1.0.0-rc.24: see [Upgrading](/docs/upgrading#from-100-rc24-to-100-rc25).
+
+**Security**
+
+Both need a `policy` or an `access` provider in the configuration. Every release with a policy, 1.0.0-rc.4 to 1.0.0-rc.24, is affected, on SQLite and PostgreSQL.
+
+- A row whose field is `NULL` where a scope or a field grant reads that field is now outside that scope or grant, as a row with any other value outside it already was. Before, such a row went through: it could be updated, deleted, linked, unlinked or read, through nested writes, field grants, to-one reads and to-many filters such as `every` and `none`, and through a `Json` path on PostgreSQL.
+- A scope answered as `{ OR: [] }` (meaning "no row"), or as an `AND` holding one, now keeps that meaning. The database dropped it inside the `AND` that joins a scope to a request's filter, so a filtered read returned every matching row and `update.count({ where: {} })` wrote every row. Aventara Access is not affected: it answers "no row" with `false`.
+
+**Policies**
+
+- A row is inside a scope or grant only when the whole condition is definitely true: a `NULL` never moves a row in, through `NOT`, `OR` or a related row. To let `NULL` rows in on purpose, write `OR: [{ deskId: { equals: "one" } }, { deskId: null }]`.
+- A filter on a field the caller may read on some rows only now matches only those rows, where before the whole request was refused. Sorting or paging by such a field is still refused when any row in the read scope is outside the grant.
+- A to-many filter whose condition has no `NULL`-safe form (a `Json` path, a list field) works as a plain `some`; under a `NOT`, or as `every` or `none`, it is `A3000`. So is an empty part inside an `OR` or a `NOT` (`OR: [{}]`, `NOT: {}`, an empty `AND` there). `NOT: { NOT: { OR: [] } }` now matches no row.
+- Each check is still one statement, a filter on a per-row-readable field runs no check before the query, and the entries of one nested write that share a scope are checked together, 200 per statement. A few conditions with no form that is never unknown cost more, and a Resource with no primary identifier or no `find.many` has those checks refused. See [Upgrading](/docs/upgrading#from-100-rc24-to-100-rc25).
+
+**Known issues**
+
+- Three issues remain, all on PostgreSQL only: see [Known issues](/docs/upgrading#known-issues).
 
 ## 1.0.0-rc.24
 
-The current release, published under the `rc` dist-tag (install with `@rc`). Nine security fixes for writes under a policy; with a policy, one request changes a record in one place; a record may mix reference fields and relation links; and a one-to-one link no longer takes its target from another row. Upgrading from 1.0.0-rc.23: see [Upgrading](/docs/upgrading#from-100-rc23-to-100-rc24).
+Nine security fixes for writes under a policy; with a policy, one request changes a record in one place; a record may mix reference fields and relation links; and a one-to-one link no longer takes its target from another row. Upgrading from 1.0.0-rc.23: see [Upgrading](/docs/upgrading#from-100-rc23-to-100-rc24).
 
 **Security**
 
@@ -29,7 +51,7 @@ All nine need a `policy` or an `access` provider (Aventara Access included) in t
 
 **Known issues**
 
-- Five issues are known in this release, two of them security issues under a policy: a row whose field is `NULL` where a scope or per-row grant tests it, and a policy engine whose `scopeOf` answers `{ OR: [] }` for "no rows" (Aventara Access is not affected). See [Known issues](/docs/policies#known-issues) for each one and its way around.
+- Five issues are known in this release, two of them security issues under a policy: a row whose field is `NULL` where a scope or per-row grant tests it, and a policy engine whose `scopeOf` answers `{ OR: [] }` for "no rows" (Aventara Access is not affected). See [Known issues](/docs/upgrading#known-issues) for each one and its way around. 1.0.0-rc.25 fixes the two security issues.
 
 **Breaking, with a policy**
 
