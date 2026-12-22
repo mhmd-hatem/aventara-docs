@@ -38,7 +38,7 @@ The check has to run before Aventara answers. Each host has one place for it tha
 | Sees the headers, to set who the caller is | the `state` option of `AventaraModule` | the `state` option of `Aventara()` |
 | Not affected | calls through `framework.application` and `framework.client` in your own code | `avClient` and `avApp` in Server Components and Server Actions (they run in process, not over HTTP) |
 
-With `access` configured, the host's `state` option is not used (Access's own `state` reads the request), so put the check in `app.use` or the route file.
+With `access` configured, the host's `state` option is refused (Access's own `state` reads the request), so put the check in `app.use` or the route file.
 
 ## 1. Browsers only
 
@@ -47,6 +47,8 @@ A browser marks every `fetch` it sends: `Origin` on a request from another origi
 1. Require a trusted `Origin`, or, without one, `Sec-Fetch-Site: same-origin`. Refuse when both are missing.
 2. Keep user sessions in cookies, not bearer tokens, so a session cannot simply be copied into a script's `Authorization` header. The exception is a browser that sends your app no cookies, such as the Pi Browser on iOS ([A browser that sends no cookies](/docs/nextjs-host#a-browser-that-sends-no-cookies)): there the token comes from your own page, and the `Origin` check still applies.
 3. Optionally, put a bot check on sign-in and on writes, such as [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) or [Vercel BotID](https://vercel.com/docs/botid). Check its token in a guard or in your sign-in handler.
+
+Set `APP_ORIGIN` to the site's public origin (`https://app.example.com`) in production: the fallback `http://localhost:3000` refuses every browser `POST` from the deployed site, because a browser sends `Origin` on every `POST`.
 
 The limit, plainly: a user who signs in can copy what their browser sends, including these headers, and script their own session. The check stops casual scripts and stolen-key reuse from other sites; it does not stop a determined user. That user is still bound by your rules.
 
@@ -66,6 +68,8 @@ async function bootstrap() {
     ...(process.env.CORS_ORIGINS ?? "").split(",").filter(Boolean),
   ]);
   app.use("/api", (req: Request, res: Response, next: NextFunction) => {
+    // The ClientContract: `avclient generate` fetches it with no Origin.
+    if (req.method === "GET" && req.path === "/_contract") return next();
     const origin = req.headers.origin;
     const site = req.headers["sec-fetch-site"];
     const fromBrowser = origin !== undefined ? trusted.has(origin) : site === "same-origin";
@@ -76,6 +80,8 @@ async function bootstrap() {
   await app.listen(process.env.PORT ?? 3000);
 }
 ```
+
+On Fastify, `app.use` hands the middleware Node's own `req` and `res`, so `res.status(...).json(...)` throws (`TypeError: res.status is not a function`, a 500). Write the refusal with Node's API instead: `res.statusCode = 403; res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ data: null, code: "A4001", cause: { message: "…" } }));`.
 
 **Next.js**: wrap the handlers in the route file. Server Components and Server Actions call `avClient` in process and do not pass through it.
 
@@ -94,7 +100,7 @@ const fromBrowser = (headers: Headers): boolean => {
 const browsersOnly =
   (handler: (request: Request) => Promise<Response>) =>
   (request: Request): Promise<Response> =>
-    fromBrowser(request.headers)
+    fromBrowser(request.headers) || (request.method === "GET" && new URL(request.url).pathname === "/api/_contract")
       ? handler(request)
       : Promise.resolve(
           Response.json(
@@ -111,6 +117,8 @@ export const DELETE = browsersOnly(handlers.DELETE);
 ```
 
 A server-rendered frontend that calls the API from its own server (a separate app's Server Components calling your NestJS API, for example) sends no `Origin` either, so it is refused too. Treat it as one of your servers (recipe 2).
+
+`avclient init` and `avclient generate` fetch `GET <api>/_contract` with no `Origin`, so both recipes let that one route through. It is the contract any browser on your site can already read.
 
 ## 2. Browsers and your own servers
 
@@ -138,8 +146,14 @@ const isServiceKey = (sent: string | string[] | undefined): boolean => {
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  const trusted = new Set((process.env.CORS_ORIGINS ?? "").split(",").filter(Boolean));
+  // ... app.enableCors(...) as the scaffold writes it
+  const trusted = new Set([
+    process.env.APP_ORIGIN ?? "http://localhost:3000",
+    ...(process.env.CORS_ORIGINS ?? "").split(",").filter(Boolean),
+  ]);
   app.use("/api", (req: Request, res: Response, next: NextFunction) => {
+    // The ClientContract: `avclient generate` fetches it with no Origin.
+    if (req.method === "GET" && req.path === "/_contract") return next();
     if (isServiceKey(req.headers["x-service-key"])) {
       (req as Request & { service?: string }).service = "billing";   // read by `state` below
       return next();
@@ -155,7 +169,13 @@ async function bootstrap() {
 
 ```ts
 // src/app.module.ts, without Access: the service is its own principal
+import { Module } from "@nestjs/common";
+import { AventaraModule } from "@aventara/nest";
+import { createPrismaAdapter } from "@aventara/prisma7-adapter";
 import type { Request } from "express";
+import adapter from "./aventara.adapter.js";
+import { aventaraConfig } from "./aventara.config.js";
+import { PrismaModule, PrismaService } from "./prisma.service.js";
 
 declare module "@aventara/core" {
   interface AvState {
@@ -163,10 +183,21 @@ declare module "@aventara/core" {
   }
 }
 
-AventaraModule.forRoot({
-  config,
-  state: (req: Request & { service?: string }) => ({ service: req.service }),
-});
+@Module({
+  imports: [
+    PrismaModule,
+    AventaraModule.forRootAsync({
+      imports: [PrismaModule],
+      inject: [PrismaService],
+      // The scaffold's useFactory, with `state` returned beside `config`.
+      useFactory: async (prisma: PrismaService) => ({
+        config: { ...aventaraConfig, adapter: await createPrismaAdapter({ ...adapter, client: prisma }) },
+        state: (req: Request & { service?: string }) => ({ service: req.service }),
+      }),
+    }),
+  ],
+})
+export class AppModule {}
 ```
 
 Have your policy's `principal` return the service when it is set ([Request state](/docs/nestjs-host#request-state-what-your-middleware-found) shows the same for a user).
@@ -195,7 +226,7 @@ const allowed = (headers: Headers): boolean => {
 const browsersAndServices =
   (handler: (request: Request) => Promise<Response>) =>
   (request: Request): Promise<Response> =>
-    allowed(request.headers)
+    allowed(request.headers) || (request.method === "GET" && new URL(request.url).pathname === "/api/_contract")
       ? handler(request)
       : Promise.resolve(
           Response.json(
@@ -234,7 +265,7 @@ Aventara does not count requests. Limit them per IP address and per signed-in us
 |---|---|
 | A proxy or edge in front of the app | Your CDN's or gateway's rate-limiting rules (Cloudflare, Vercel Firewall, nginx `limit_req`, an API gateway). Nothing in the app changes, and it works for serverless deployments. |
 | NestJS, `app.use` | `express-rate-limit`, as [Rate limiting](/docs/limits-and-safety#rate-limiting) shows. Its default key is the IP address; a second limiter keyed on the user covers a user who spreads calls across addresses. |
-| Next.js, the route file wrapper | A counter in a shared store (Redis, your database), checked before `handler(request)`. Keep it out of memory: serverless functions do not share it. |
+| Next.js, the route file wrapper | A counter in a shared store (Redis, your database), checked before `handler(request)`. Keep it out of memory: serverless functions do not share it. Answer `Response.json({ data: null, code: "A2015", cause: { message: "Too many requests." } }, { status: 429 })` so the client throws `AvConflictError` with code `A2015`. |
 
 A per-user limiter on NestJS, after the middleware that finds the user:
 
@@ -248,12 +279,15 @@ type WithUser = Request & { user?: { id: string } };
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   // ... your auth middleware, which sets req.user
-  app.use(rateLimit({ windowMs: 60_000, limit: 300 }));   // per IP address
+  // An Aventara envelope, so the client throws AvConflictError A2015 instead of AvTransportError.
+  const tooMany = { data: null, code: "A2015", cause: { message: "Too many requests; try again later." } };
+  app.use(rateLimit({ windowMs: 60_000, limit: 300, message: tooMany }));   // per IP address
   app.use(
     "/api",
     rateLimit({
       windowMs: 60_000,
       limit: 120,                                         // per signed-in user
+      message: tooMany,
       skip: (req) => (req as WithUser).user === undefined,
       keyGenerator: (req) => (req as WithUser).user?.id ?? "anonymous",
     }),
