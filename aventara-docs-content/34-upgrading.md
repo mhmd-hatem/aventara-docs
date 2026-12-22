@@ -27,12 +27,22 @@ Aventara `1.0.0-rc.25` is the twenty-third published release candidate (`1.0.0-r
 
 ## From 1.0.0-rc.24 to 1.0.0-rc.25
 
-This release fixes two security holes in how a [policy](/docs/policies) decides which rows a scope or a field grant covers. Both need a `policy` or an `access` provider in the configuration; the second does not affect Aventara Access. Every release with a policy, 1.0.0-rc.4 to 1.0.0-rc.24, is affected, on SQLite and PostgreSQL. If your configuration has one, upgrade.
+This release fixes two security holes in how a [policy](/docs/policies) decides which rows a scope or a field grant covers. Both need a `policy` or an `access` provider in the configuration; the second concerns a policy engine you wrote yourself, and does not affect Aventara Access. Every release with a policy, 1.0.0-rc.4 to 1.0.0-rc.24, is affected, on SQLite and PostgreSQL. If your configuration has one, upgrade.
 
-- **A row whose field is `NULL` went through a scope or a field grant (every release with a policy, 1.0.0-rc.4 to 1.0.0-rc.24).** The database compares in three-valued logic: on a row whose `deskId` is `NULL`, `deskId = 'one'` is neither true nor false, and so is its negation. The policy asked whether a row met a request and not the scope, so such a row was counted neither in nor out, and it went through. With an update scope `{ deskId: { equals: "one" } }` on `Folder`, a folder with no desk could be renamed through a doc's nested `$update`, while a folder on another desk was refused. The same held for a to-one `$delete`, a nested `$upsert`'s update branch, the rows a `$set` unlinks and the row a `$connectOrCreate` links, a field written or read outside its per-row grant, a to-one relation read outside its read scope, and a path inside a `Json` field on PostgreSQL. It held through to-many filters too: under `{ docs: { every: { deskId: { equals: "one" } } } }`, a folder holding a doc on no desk was inside the scope.
-- **A scope answered as `{ OR: [] }` let callers reach rows outside it (every release with a policy, 1.0.0-rc.4 to 1.0.0-rc.24).** The database drops `{ OR: [] }` when it sits inside an `AND`, which is how a scope is joined to a request's own filter. So a filtered read returned every matching row, and `update.count({ where: {} })` wrote every row. Aventara Access is not affected: it answers "no row" with `false`.
+- **A row whose field is `NULL` went through a scope or a field grant (every release with a policy, 1.0.0-rc.4 to 1.0.0-rc.24).** This is the known issue listed under 1.0.0-rc.24. The database compares in three-valued logic: on a row whose `deskId` is `NULL`, `deskId = 'one'` is neither true nor false, and so is its negation. The policy asked whether a row met a request and not the scope, so such a row was counted neither in nor out, and it went through. With an update scope `{ deskId: { equals: "one" } }` on `Folder`, a folder with no desk could be renamed through a doc's nested `$update`, while a folder on another desk was refused. The same held for a to-one `$delete`, a nested `$upsert`'s update branch, the rows a `$set` unlinks and the row a `$connectOrCreate` links, a field written or read outside its per-row grant, a to-one relation read outside its read scope, and a path inside a `Json` field on PostgreSQL. It held through to-many filters too: under `{ docs: { every: { deskId: { equals: "one" } } } }`, a folder holding a doc on no desk was inside the scope, and `{ docs: { none: { NOT: … } } }` and `{ NOT: { docs: { some: { NOT: … } } } }` behaved the same.
+- **A scope answered as `{ OR: [] }` let callers reach rows outside it (1.0.0-rc.4 to 1.0.0-rc.24, with a policy engine you wrote yourself).** The database drops `{ OR: [] }` when it sits inside an `AND`, which is how a scope is joined to a request's own filter. So a filtered read returned every matching row, and `update.count({ where: {} })` wrote every row. Aventara Access is not affected: it answers "no row" with `false`.
 
-Each is now refused with `A4002`, and nothing is stored or returned, with the same answer as for a row outside the scope by another value. Rows within the scopes and grants behave as before, apart from the changes in the table.
+Each is now refused with `A4002`, and nothing is stored or returned, with the same answer as for a row outside the scope by another value. Rows within the scopes and grants behave as before, apart from these.
+
+Changes in behaviour, under a policy:
+
+- A filter on a field the caller may read on some rows only now matches only the rows where it may read that field. Before, the whole request was refused (`A4002`).
+- A scope, a grant or an `exists` question with an empty part inside an `OR` or a `NOT` (`OR: [{}]`, `NOT: {}`, an empty `AND` there) is refused as a server error (`A3000`).
+- A to-many condition on a `Json` path or a list field under a `NOT`, or as `every` or `none`, in a scope or grant is refused as a server error (`A3000`). As a plain `some` it still works.
+- A row with a `NULL` where the scope or grant reads a field is outside it. To let such rows in, say so: `OR: [{ deskId: { equals: "one" } }, { deskId: null }]`.
+- `NOT: { NOT: { OR: [] } }` matches no row.
+
+The table below says what to do about each, and what the checks cost now.
 
 ### 1. Install the new versions, in one go
 
