@@ -84,6 +84,7 @@
           ["pipeline-triggers", "Pipeline: triggers and functions", "database"],
           ["which-stage", "Which stage do I use?", "workflow"],
           ["limits-and-safety", "Limits & safety", "shield"],
+          ["who-may-call-your-api", "Who may call your API", "shield"],
           ["request-ids-and-diagnostics", "Request IDs & diagnostics", "life"],
           ["policies", "Policies", "shield"],
           ["caching-reads", "Caching reads", "database"]
