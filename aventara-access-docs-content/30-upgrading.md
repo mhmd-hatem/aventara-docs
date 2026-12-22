@@ -57,7 +57,7 @@ so the framework's fixes to writes under a policy are fixes to your app. Before 
 The framework's own `CHANGELOG.md` has the details. Then run `npx --no-install avaccess skill` again.
 
 **Known issue in framework 1.0.0-rc.4 to 1.0.0-rc.24, fixed in framework 1.0.0-rc.25: upgrade the `@aventara/*`
-framework packages; Access 1.0.0-rc.11 works with it unchanged.** Under a policy, a row
+framework packages; Access 1.0.0-rc.11 works with it unchanged, except a rule that compares a `Json` field inside a deny, or inside `every`/`none`: on framework 1.0.0-rc.25 it answers `A3000` (fails closed). See the framework's [Known issues](https://aventara.razor34.dev/framework/docs/upgrading#known-issues); a fix for plain `Json` equality is planned for 1.0.0-rc.26.** Under a policy, a row
 whose field is `NULL` where a scope or a per-row field grant tests that field can be treated as inside the scope, and be
 written, unlinked, deleted or returned although the rule leaves it out. While you are on 1.0.0-rc.24, make every field your rules
 test in a `where` (and on related rows: `campaign: { … }`) required (`NOT NULL`), and do not test a path inside a

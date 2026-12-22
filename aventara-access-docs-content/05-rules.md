@@ -501,7 +501,7 @@ else is refused with `ACCESS_QUESTION_INVALID`.
 Each rule matches what Prisma's `findMany({ where })` would return for it: NULL matches no comparison, `not`
 included. To refuse NULL too, say so: `{ OR: [{ status: { not: "PUBLISHED" } }, { status: null }] }`. Framework
 1.0.0-rc.4 to 1.0.0-rc.24 can take a NULL row as inside a scope. This is fixed in framework 1.0.0-rc.25: upgrade the
-`@aventara/*` framework packages; Access 1.0.0-rc.11 works with it unchanged. On 1.0.0-rc.24, give grants and row roles
+`@aventara/*` framework packages; Access 1.0.0-rc.11 works with it unchanged, except a rule that compares a `Json` field inside a deny, or inside `every`/`none`: on framework 1.0.0-rc.25 it answers `A3000` (fails closed). See the framework's [Known issues](https://aventara.razor34.dev/framework/docs/upgrading#known-issues); a fix for plain `Json` equality is planned for 1.0.0-rc.26. On 1.0.0-rc.24, give grants and row roles
 required fields only ([Upgrading](/docs/upgrading)). The deny shape above is safe: the issue concerns
 grants and scopes that test a nullable field.
 
