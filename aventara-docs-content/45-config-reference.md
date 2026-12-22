@@ -203,6 +203,14 @@ One event per refused value, never the value itself. The operation members are p
 
 ### `policy`
 
+> **Security notice: a policy engine must answer "no access" with `false`, never `{ OR: [] }`**
+>
+> In 1.0.0-rc.4 to 1.0.0-rc.24, a scope answered as `{ OR: [] }`, or as an `AND` that contains one, did not mean "no rows". The database ignores an empty `OR` inside the `AND` that joins a scope to the caller's own filter. A caller could then read, update and delete rows outside the scope. For example, a filtered `find.many` returned every matching row, and `update.count({ where: {} })` wrote every row.
+>
+> **Aventara Access is not affected.** It answers "no access" with `false`.
+>
+> **If you wrote your own policy engine:** return `false` from `scopeOf` when the caller may reach no rows, never `{ OR: [] }` or a condition containing one. 1.0.0-rc.25 fixes this in the framework.
+
 | | |
 |---|---|
 | Type | `{ engine: AvPolicyEngine; principal: (facts: { $state; $origin }) => unknown }` |
