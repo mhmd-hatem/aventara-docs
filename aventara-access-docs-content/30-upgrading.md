@@ -56,9 +56,10 @@ so the framework's fixes to writes under a policy are fixes to your app. Before 
 
 The framework's own `CHANGELOG.md` has the details. Then run `npx --no-install avaccess skill` again.
 
-**Known issue in framework 1.0.0-rc.4 to 1.0.0-rc.24; the fix is planned for 1.0.0-rc.25.** Under a policy, a row
+**Known issue in framework 1.0.0-rc.4 to 1.0.0-rc.24, fixed in framework 1.0.0-rc.25: upgrade the `@aventara/*`
+framework packages; Access 1.0.0-rc.11 works with it unchanged.** Under a policy, a row
 whose field is `NULL` where a scope or a per-row field grant tests that field can be treated as inside the scope, and be
-written, unlinked, deleted or returned although the rule leaves it out. Until 1.0.0-rc.25, make every field your rules
+written, unlinked, deleted or returned although the rule leaves it out. While you are on 1.0.0-rc.24, make every field your rules
 test in a `where` (and on related rows: `campaign: { … }`) required (`NOT NULL`), and do not test a path inside a
 `Json` field. A grant that compares with a `me` value that is `null` or `undefined` is dropped by Access and never
 matches, so such a request is refused (`A4002`). The framework's `CHANGELOG.md` has the details.
