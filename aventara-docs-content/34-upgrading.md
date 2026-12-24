@@ -13,6 +13,8 @@ Aventara `1.0.0-rc.25` is the twenty-third published release candidate (`1.0.0-r
 
 **Known in 1.0.0-rc.25.**
 
+**Security: a write can reach a row a read refuses, through a `NOT` over a to-one relation.** This affects policy engines you wrote yourself; Aventara Access is not affected. With a scope such as `{ NOT: { author: { name: { equals: "ann" } } } }`, a row whose author's `name` is NULL is outside the scope, and `find.many` leaves it out. But `update.unique`, `delete.unique`, `update.many`, `update.count` and `delete.count` reach it, on SQLite and PostgreSQL. Every release with a policy, 1.0.0-rc.4 to 1.0.0-rc.25, is affected. A row with no related row at all is inside such a scope, as intended. Way around: name the NULL inside the relation filter, `{ NOT: { author: { OR: [{ name: { equals: "ann" } }, { name: null }] } } }`. Reads and writes then agree. The fix is planned for 1.0.0-rc.26.
+
 **A policy condition on a `Json` field under `NOT`, `every` or `none` answers `A3000`.** In 1.0.0-rc.25, a scope or per-row field grant that compares a `Json` field (for example `meta: "a"`, or `meta: { path: [...], equals: ... }`) inside a to-many `every` or `none`, or under `NOT` (including an Access deny such as `notes: { some: { meta: "a" } }`), is refused with `A3000` on every request to that Resource. It fails closed; nothing leaks. A plain `some` and a top-level `NOT` keep working. Way around: test a non-`Json` field there, or restructure the rule as a plain `some`. A fix for plain `Json` equality is planned for 1.0.0-rc.26; a `Json` *path* test in those positions will stay refused.
 
 The next three happen on PostgreSQL only: SQLite runs the two requests one after the other.
