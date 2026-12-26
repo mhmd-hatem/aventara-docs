@@ -16,6 +16,146 @@ matches the new release ([the CLI](/docs/registry-and-cli#a-services-commands)).
 1.0.0-rc.2 and earlier: on the way from 1.0.0-rc.1 to 1.0.0-rc.2, copy the skill out of
 `node_modules/@aventara/access/skill/` by hand, as that release's README says.
 
+## 1.0.0-rc.11 to 1.0.0-rc.12
+
+Move `@aventara/access`, `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` and
+`@aventara/better-auth-pi` (the ones you use) to 1.0.0-rc.12 together, and the framework to 1.0.0-rc.26 in the same
+deploy. Access 1.0.0-rc.12 is tested with `@aventara/core` 1.0.0-rc.26 and `better-auth` 1.7.29; the `better-auth`
+range stays `~1.7.27`.
+
+```sh
+npm install --save-exact @aventara/access@1.0.0-rc.12 @aventara/better-auth-kiosk@1.0.0-rc.12 @aventara/better-auth-onboarding@1.0.0-rc.12 @aventara/core@1.0.0-rc.26 @aventara/nest@1.0.0-rc.26 @aventara/prisma7-adapter@1.0.0-rc.26 @aventara/build@1.0.0-rc.26
+# or, with pnpm:
+pnpm add --save-exact @aventara/access@1.0.0-rc.12 @aventara/better-auth-kiosk@1.0.0-rc.12 @aventara/better-auth-onboarding@1.0.0-rc.12 @aventara/core@1.0.0-rc.26 @aventara/nest@1.0.0-rc.26 @aventara/prisma7-adapter@1.0.0-rc.26 @aventara/build@1.0.0-rc.26
+```
+
+On Next.js, take `@aventara/next@1.0.0-rc.26` in place of `@aventara/nest`; with `mcp`, add `@aventara/mcp@1.0.0-rc.26`,
+and move each frontend's `@aventara/client` to 1.0.0-rc.26. With Pi Network sign-in, add
+`@aventara/better-auth-pi@1.0.0-rc.12`. Access's options and files stay as they are. What to check:
+
+- **Rules over the framework's limits are refused at startup.** On framework 1.0.0-rc.26, Access checks once, when the
+  Framework is built, every condition the rules can hand it against the root's `maxBooleanNodes`, `maxNestingDepth`
+  and `maxJsonDepth`. It measures each origin on its own: a signed-in caller's scope is the `OR` of the action's
+  grants, with every global role counted as held, AND NOT the denies. Rules over a limit fail `createFramework` with
+  `ACCESS_POLICIES_INVALID`, naming the Resource and the rules. Before, only the requests that used such a condition
+  answered `A3000`. Raise the root's limits, or simplify the rules (split a rule, or move part of it into a row role).
+  The check adds nothing to a request. See [A rule within the framework's limits](/docs/rules#a-rule-within-the-frameworks-limits).
+- **A deny refuses a row where its condition reads a NULL**, on any framework release, and **a grant's `every` holds
+  only when its condition is definitely true on every related row**. Check denies on nullable fields and `every`
+  grants on nullable fields of related rows ([Framework 1.0.0-rc.25](#framework-100-rc25) has the forms that keep
+  such rows).
+- **`can` reads rules the same way as the scope.** A stub `exists` that answers `false` to every question (in a test)
+  now refuses a row a deny through a relation reads. Answer from your test data instead.
+- **`ACCESS_READ_GOVERNED_UNIQUE` warns about more grants**: a create or update grant that lets callers who may not read
+  every row choose a row's identifier, or write one part of a composite unique key. Keep `id` out of every create and
+  update grant (`write: { except: ["id"] }`) and let the server make random ids (`uuid()` or `cuid(2)`)
+  ([A unique value the caller chooses](/docs/rules#a-unique-value-the-caller-chooses)). The warning changes no decision.
+- Rules that name a Resource the schema does not have now say so, and say to add its model first.
+
+The framework's own changes for Access users are in the next two sections.
+
+## Framework 1.0.0-rc.26
+
+With Access 1.0.0-rc.12, move the framework to 1.0.0-rc.26. Access's options and files stay as they are. The
+framework's own `CHANGELOG.md` and Upgrading page say what else its release changes.
+
+```sh
+npm install --save-exact @aventara/core@1.0.0-rc.26 @aventara/nest@1.0.0-rc.26 @aventara/prisma7-adapter@1.0.0-rc.26 @aventara/build@1.0.0-rc.26
+# or, with pnpm:
+pnpm add --save-exact @aventara/core@1.0.0-rc.26 @aventara/nest@1.0.0-rc.26 @aventara/prisma7-adapter@1.0.0-rc.26 @aventara/build@1.0.0-rc.26
+```
+
+On Next.js, take `@aventara/next@1.0.0-rc.26` in place of `@aventara/nest`; with `mcp`, add `@aventara/mcp@1.0.0-rc.26`,
+and move each frontend's `@aventara/client` to 1.0.0-rc.26. What changes:
+
+- **Rules over the framework's limits are refused when the Framework is built.** Aventara now tells the engine the
+  root's `limits` (`hosted({ held, limits })`): `maxBooleanNodes` (default 50), `maxNestingDepth` (default 12) and
+  `maxJsonDepth`. Access measures every condition the rules can hand it (a signed-in caller's scope is the `OR` of the
+  action's `signedIn`, `anyone` and row-role grants and the global roles they may hold, AND NOT the denies; a field
+  grant; an `exists` question) and refuses one over a limit with `ACCESS_POLICIES_INVALID`, naming the Resource, what
+  is handed and the rules. Before, the requests that used it answered `A3000`. Split such a rule, move part of it into
+  a row role, or raise the root's limit ([A rule within the framework's limits](/docs/rules#a-rule-within-the-frameworks-limits)).
+- **A list read answers one page.** A `find.many` without a `limit`, and a to-many relation in a `select` or
+  `include`, return one page of `maxListLimit` rows (per parent for a relation); a `limit` over it is refused (`A2009`,
+  `V1014`). Access's own reads (the registry, the audit log, the verbs) go through Better Auth's adapter and are
+  unchanged. Page your app's reads, and any server code that lists rows through Aventara to decide something (a
+  `claimsOf`, a hook): read with `limit` and `offset` or `cursor` until a page comes back short.
+- **A `Json` comparison inside a to-many under `NOT`, `every` or `none` works.** Framework 1.0.0-rc.25 answered every
+  request such a rule reached with `A3000`; 1.0.0-rc.26 states it, so the workaround (a field that is not `Json`, or a
+  plain `some`) is no longer needed.
+- **An upsert or a `$connectOrCreate` refused on a row the caller cannot reach has one message**: "The policy does not
+  allow this request on that row." An upsert by a hidden id is still refused where a free id creates ([A unique value
+  the caller chooses](/docs/rules#a-unique-value-the-caller-chooses)).
+
+## Framework 1.0.0-rc.25
+
+With Access 1.0.0-rc.11 or later, move the framework to 1.0.0-rc.25. Access's options and files stay as they are, but
+the framework reads some rules differently: check denies and `none` grants on nullable fields of related rows (below).
+The framework's own `CHANGELOG.md` says what else its release changes.
+
+```sh
+npm install --save-exact @aventara/core@1.0.0-rc.25 @aventara/nest@1.0.0-rc.25 @aventara/prisma7-adapter@1.0.0-rc.25 @aventara/build@1.0.0-rc.25
+# or, with pnpm:
+pnpm add --save-exact @aventara/core@1.0.0-rc.25 @aventara/nest@1.0.0-rc.25 @aventara/prisma7-adapter@1.0.0-rc.25 @aventara/build@1.0.0-rc.25
+```
+
+On Next.js, take `@aventara/next@1.0.0-rc.25` in place of `@aventara/nest`; with `mcp`, add `@aventara/mcp@1.0.0-rc.25`,
+and move each frontend's `@aventara/client` to 1.0.0-rc.25. What changes for rules:
+
+- **A NULL never moves a row into a scope.** A row is inside a scope or a per-row field grant only when the whole
+  condition is definitely true, through `NOT`, `OR` and related rows alike. This is the fix for the known issue in the 1.0.0-rc.10 to 1.0.0-rc.11 section below:
+  rows with a NULL where a rule tests a field are now outside it. To let them in, say so: `{ OR: [{ authorId: me.id },
+  { authorId: null }] }`.
+- **A deny, a `none` grant, or a grant written `NOT: { notes: { some: … } }`, through a to-many relation on a nullable
+  field now also covers rows whose related field is NULL.** `deny("read", "Campaign", { where: { notes: { some: { visibility: "DM_ONLY" } } } })` also refuses a
+  campaign with a note whose `visibility` is NULL: the framework cannot tell that note is not `DM_ONLY`, and an unknown
+  never admits. To keep such rows, write the NULL case into the rule: `notes: { some: { visibility: { equals:
+  "DM_ONLY", not: null } } }` (the same inside a `none` grant). Check your denies and `none` grants on nullable
+  fields of related rows when you upgrade.
+- **Access 1.0.0-rc.12: a deny refuses a row where its condition reads a NULL**, on any framework release. A deny
+  lets a row through only where its `where` is definitely false, so a deny comparing a nullable field, on the row
+  itself, through a to-one relation or under a `NOT`, now refuses the rows where that field is NULL:
+  `deny("update", "Post", { where: { status: { not: "PUBLISHED" } } })` refuses a post whose `status` is NULL, which
+  it let through before (as Prisma's query does). To let such rows through, write the NULL case into the deny so it
+  is definitely false there: `{ AND: [{ status: { not: "PUBLISHED" } }, { status: { not: null } }] }` beside the
+  comparison, `{ NOT: { OR: [{ status: "DRAFT" }, { status: null }] } }` under a `NOT`, and the same `AND` on the
+  related row through a to-one relation (`{ campaign: { AND: [{ state: "ARCHIVED" }, { state: { not: null } }] } }`).
+  A row with no related row behind a to-one step still passes (the step is false). An empty list is a definite
+  answer, NULL included: `in: []` false, `notIn: []` true. Check your denies on nullable fields when you upgrade.
+- **Access 1.0.0-rc.12: a grant's `every` holds only when its condition is definitely true on every related row**,
+  on any framework release. A related row whose compared field is NULL keeps it from holding: `grant(…, { where: {
+  notes: { every: { visibility: "PUBLIC" } } } })` no longer matches a campaign with a note whose `visibility` is NULL
+  (a relation with no related row still holds it). Before, Access read `every` as Prisma does and let that note pass.
+  To keep NULL related values passing in a grant, write the NULL case into the condition: `notes: { every: { OR: [{
+  visibility: "PUBLIC" }, { visibility: null }] } }`. A deny written with `every` is unchanged: a NULL related value
+  keeps the row refused, as in 1.0.0-rc.11, since an unknown never admits. Under a `NOT` the two swap. Check your
+  `every` grants on nullable fields of related rows when you upgrade.
+- **Access's `can` reads rules the same way.** `access.policy.can` (which the framework asks about a row a write
+  creates or leaves), the `_access/can` route and `authClient.access.can` answer what the framework's scope does: a
+  deny lets a row through only when its negation is definitely true, so a related row with a NULL the deny reads keeps
+  it out there too. The framework's own `exists` decides the related rows; an `exists` of your own, handed to
+  `access.policy.can`, is read the way your database reads it. A stub `exists` that answers `false` to every
+  question (in a test) now refuses a row a deny through a relation reads: the deny's negation is asked, and `false`
+  keeps the row out. Answer from your test data instead.
+- **A filter on a field a grant opens on some rows only reads that field only where the caller may.** The framework
+  ANDs the grant with the filter's test of the field, so on a row outside the grant the test is false (and its `NOT`
+  true): the answer never depends on a value the caller may not read. With `User.email` opened on the caller's own row
+  (`grant("signedIn", "read", "User", { where: { id: me.id }, fields: ["User.email"] })`), a filter on another user's
+  email answers no row, as for an email no one has, where the request used to be refused (`A4002`); a filter on the
+  caller's own email finds their row. Sorting or paging by such a field is still refused when a row in the read scope
+  is outside the grant.
+- **New `A3000` forms, and the one Access rules can reach.** The framework now refuses, as a server error, a scope or
+  grant with an empty part inside an `OR` or a `NOT` (`OR: [{}]`, `NOT: {}`); Access refuses empty conditions when the
+  rules compile, so it never writes one. It also refuses a to-many condition it cannot state where a related row holds
+  NULL, under `NOT`, `every` or `none`: a list field (Access reads a membership's role list as string comparisons, so
+  not that), and **a comparison of a `Json` field**. A deny that tests a `Json` field through a to-many relation
+  (`deny("read", "Campaign", { where: { notes: { some: { meta: "a" } } } })`, which reaches the scope under a `NOT`),
+  or an `every` or `none` grant on one, answers `A3000` on every request it reaches. Test a field that is not `Json`
+  there, or use the condition as a plain `some` in a grant, which works. Framework 1.0.0-rc.26 makes such a comparison
+  work.
+- The framework's security note about a policy engine that answers "no row" with `{ OR: [] }` does not affect Access:
+  it answers `false`.
+
 ## 1.0.0-rc.10 to 1.0.0-rc.11
 
 1.0.0-rc.11 carries a security fix for a rules' schema that holds two apps' Better Auth tables: take it at once if
@@ -57,7 +197,7 @@ so the framework's fixes to writes under a policy are fixes to your app. Before 
 The framework's own `CHANGELOG.md` has the details. Then run `npx --no-install avaccess skill` again.
 
 **Known issue in framework 1.0.0-rc.4 to 1.0.0-rc.24, fixed in framework 1.0.0-rc.25: upgrade the `@aventara/*`
-framework packages; Access 1.0.0-rc.11 works with it unchanged, except a rule that compares a `Json` field inside a deny, or inside `every`/`none`: on framework 1.0.0-rc.25 it answers `A3000` (fails closed). See the framework's [Known issues](https://aventara.razor34.dev/framework/docs/upgrading#known-issues); a fix for plain `Json` equality is planned for 1.0.0-rc.26.** Under a policy, a row
+framework packages; Access 1.0.0-rc.11 works with it unchanged, except a rule that compares a `Json` field inside a deny, or inside `every`/`none`: on framework 1.0.0-rc.25 it answers `A3000` (fails closed); framework 1.0.0-rc.26 makes it work ([Framework 1.0.0-rc.26](#framework-100-rc26)).** Under a policy, a row
 whose field is `NULL` where a scope or a per-row field grant tests that field can be treated as inside the scope, and be
 written, unlinked, deleted or returned although the rule leaves it out. While you are on 1.0.0-rc.24, make every field your rules
 test in a `where` (and on related rows: `campaign: { … }`) required (`NOT NULL`), and do not test a path inside a
