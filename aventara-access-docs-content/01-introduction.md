@@ -78,18 +78,36 @@ A refused request is answered `403 A4002` by the framework. Every decision can g
 
 ## Status and requirements
 
-Access `1.0.0-rc.11` is a release candidate of 1.0. Its public API can still change before the stable release.
+Access `1.0.0-rc.12` is a release candidate of 1.0. Its public API can still change before the stable release.
 
 | | Version |
 |---|---|
-| `@aventara/access` | `1.0.0-rc.11` |
-| `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding`, `@aventara/better-auth-pi` | `1.0.0-rc.11`, beside it (move them together) |
-| Aventara framework (`@aventara/core` and the packages that host it) | `1.0.0-rc.22` or later (tested on `1.0.0-rc.24`, the release to run). A framework before 1.0.0-rc.22 refuses Access before it listens. |
+| `@aventara/access` | `1.0.0-rc.12` |
+| `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding`, `@aventara/better-auth-pi` | `1.0.0-rc.12`, beside it (move them together) |
+| Aventara framework (`@aventara/core` and the packages that host it) | `1.0.0-rc.22` or later (tested on `1.0.0-rc.26`, the release to run). A framework before 1.0.0-rc.22 refuses Access before it listens. |
 | Better Auth | `~1.7.27` (1.7.27 or a later 1.7 patch; tested on 1.7.29) |
 | Node.js | `^22.23.4 \|\| >=24.22.1` |
 
 Access has no dependency on the framework, so your package manager will not move the framework for you: its engine and
 its instance fit the framework's types by shape. [Installation](/docs/installation) has the full list.
+
+## What changed in 1.0.0-rc.12
+
+Released beside `@aventara/better-auth-kiosk`, `@aventara/better-auth-onboarding` and `@aventara/better-auth-pi`
+`1.0.0-rc.12`. Tested with `@aventara/core` `1.0.0-rc.26` and `better-auth` 1.7.29. [Upgrading](/docs/upgrading#100-rc11-to-100-rc12)
+has the steps; the package's `CHANGELOG.md` lists everything.
+
+- **Rules over the framework's limits are refused at startup** (framework 1.0.0-rc.26 or later): `createFramework` fails
+  with `ACCESS_POLICIES_INVALID` when a condition the rules can hand the framework is over the root's
+  `maxBooleanNodes`, `maxNestingDepth` or `maxJsonDepth`. Raise the root's limits or simplify the rules. There is no
+  cost per request ([A rule within the framework's limits](/docs/rules#a-rule-within-the-frameworks-limits)).
+- **A NULL never lets a row past a deny**, and a grant's `every` holds only where its condition is definitely true on
+  every related row, on any framework release. `can` reads rules the same way as the scope.
+- **Ready for framework 1.0.0-rc.26**: a `Json` comparison inside a to-many under `NOT`, `every` or `none` now works, a
+  list read answers one page (Access's own reads are unchanged), and a refused upsert or `$connectOrCreate` answers one
+  message.
+- **More `ACCESS_READ_GOVERNED_UNIQUE` warnings** where callers may choose a row's identifier, and the guide explains
+  which answers tell a caller that a hidden row exists ([Answers that tell a hidden row exists](/docs/rules#answers-that-tell-a-hidden-row-exists)).
 
 ## What changed in 1.0.0-rc.11
 
