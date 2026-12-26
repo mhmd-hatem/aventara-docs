@@ -27,6 +27,7 @@ The current release, published under the `rc` dist-tag (install with `@rc`). Eve
 - A write-side field stage (`compute.create`, `compute.update`, a field pipe, a guard or a validator) on a field hidden at the root is refused at startup (`CONFIG_INVALID_VALUE`). It never ran.
 - A caller who writes a relation whose reference field a `compute` stage fills gets `422` (`A2004`, `V1012`), not `500` (`A3004`).
 - A pipe's output is held to the `maxListLimit` of the layer the call runs on, not the root's.
+- Under a policy: a condition that compares a `json` field with a value deeper than the root's `maxJsonDepth` (default `64`) answers `500` (`A3000`), and the database is not queried. Before, it was sent at any depth. Raise `limits.maxJsonDepth` at the root, or flatten the value in the rule.
 - Under a policy: a `NOT` over a to-one relation whose condition has no NULL-safe form is a server error (`A3000`). A list field compared as a list, a field that is never NULL, an empty list (`in: []`, `notIn: []`) and a `Json` field compared whole now work inside `every`, `none` and `NOT`, where some of them were `A3000`.
 - The message for a `limit` set to `undefined` reads `limit must not be undefined: leave the key out for the default.`
 
