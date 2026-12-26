@@ -343,7 +343,7 @@ Limits bound what a caller may ask for:
 |---|---|---|
 | `maxRequestBytes` | `1048576` | Decoded request body size (`A2010`). |
 | `maxNestingDepth` | `12` | Nested projection, filter and relation depth (`A2009` / `V1013`). |
-| `maxListLimit` | `250` | The `limit` of a list or nested relation (`A2009` / `V1014`). |
+| `maxListLimit` | `250` | The largest `limit` of a list or nested relation (`A2009` / `V1014`), and the page size when a read sends none. |
 | `maxTransactionOperations` | `20` | Steps in one transaction plan, reads and `$sql` steps included (`A2009` / `V1014`). |
 | `maxTransactionWrites` | `20` | Write steps in one transaction plan: `create`, `update`, `upsert`, `delete`, and each `$sql` step (`A2009` / `V1014`). |
 | `maxBooleanNodes` | `50` | Nodes in a `where` boolean tree (`A2009` / `V1015`). |

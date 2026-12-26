@@ -212,7 +212,21 @@ Only list a Resource whose reads your engine never allows. A Resource it does de
 
 A reference to an `unheld` Resource is written as sent, with no lookup by core. A row that is not there fails on the database's own constraint (`A2008` on the Prisma adapter), not with `A4002`.
 
-An engine may also have `hosted({ held })`. Core calls it once, when the framework is built and every startup check has passed. `held` lists the Resources a written reference is held to: every Resource of the Core Contract but those `unheld` lists, so none your root `exemptions` hide. A write that sends a reference to a row of one of them is refused unless the caller may read that row (see [Nested writes](#nested-writes)). Use it to check your rules and warn; it changes nothing the engine answers. It may answer with a promise, which startup awaits. A throw or a rejection fails startup. A `hosted` that is not a function fails startup (`CONFIG_INVALID_TYPE`).
+An engine may also have `hosted({ held, limits })`. Core calls it once, when the framework is built and every startup check has passed. `held` lists the Resources a written reference is held to: every Resource of the Core Contract but those `unheld` lists, so none your root `exemptions` hide. A write that sends a reference to a row of one of them is refused unless the caller may read that row (see [Nested writes](#nested-writes)). `limits` is `{ maxBooleanNodes, maxNestingDepth, maxJsonDepth }`, the root configuration's limits. Every scope, per-row grant and `exists` question is checked against the root's `maxBooleanNodes`, `maxNestingDepth` and `maxJsonDepth` (a `json` value compared in the condition, each array or object one level) when a request uses it, before the database is queried; a layer's own `limits` never apply to a condition. So a rule over one of them passes startup, and the first request it covers answers `500` `A3000`, while other callers are answered as usual. Throw from `hosted` for such a rule, naming the Resource, the action and the rule, and startup fails with your error instead. The request-time check stays. Both objects are frozen. Use `hosted` to check your rules and warn; it changes nothing the engine answers. It may answer with a promise, which startup awaits. A throw or a rejection fails startup with the engine's own error. A `hosted` that is not a function fails startup (`CONFIG_INVALID_TYPE`).
+
+```ts
+const engine = {
+  // ...the three questions, governed, paths, afterChecks
+  hosted({ limits }) {
+    // Your engine knows its rules; here, one read rule of Campaign has 20 boolean nodes.
+    if (limits.maxBooleanNodes < 20) {
+      throw new Error(`Campaign read rule: 20 boolean nodes, over the root's maxBooleanNodes (${limits.maxBooleanNodes})`);
+    }
+  },
+} as const satisfies AvPolicyEngine;
+```
+
+Each `AND`, `OR` and `NOT` in a condition, and each field it tests, counts as one node toward `maxBooleanNodes`.
 
 A scope or a grant that does not validate against the Core Contract is a defect in your engine, not the caller's mistake: the request answers `500` `A3000`. The Core Contract is the server's own, so a scope may name a field the caller cannot see (`authorId`). A typed value in a scope or grant may be written as the application value (`Date`, `AvDecimal`, `bigint`, `Uint8Array`) or in its wire form (an ISO-8601 string, a decimal string, a digit string, base64), so rules read from JSON work as they are.
 
@@ -359,6 +373,8 @@ await framework.client.Post.find.many({ select: ["id", "title"] });
 // [{ id: 10, title: "Ada public" }, { id: 13, title: "Bob public" }]   published posts only
 ```
 
+A row is inside a scope only where the whole condition is definitely true: a NULL never moves a row in, not through a `NOT`, an `OR` or a related row. A `NOT` over a to-one relation holds the same way in reads and writes: with `{ NOT: { author: { name: { equals: "ann" } } } }`, a note whose author's `name` is NULL is outside the scope for every operation, and a note with no author at all is inside it. Such a `NOT` whose condition has no NULL-safe form (a path inside a `Json` field, a list field the model allows NULL in) is a server error (`A3000`). An empty list is a definite answer at every position: `in: []` matches no row and `notIn: []` every row.
+
 A to-one relation has no `where` to add a scope to. Core checks the included rows after the query instead: if one is outside the read scope, the whole request answers `A4002`. It is never turned into `null`. A unique read of a row outside the scope is a miss (`A2003`), the same as a row that does not exist. Sorting through a relation whose target has a scope is refused (`A4002`).
 
 A cursor that names a row the caller cannot read answers exactly as a cursor that names a missing row, at the root and in a to-many relation, whatever else the cursor holds. The page never starts at the hidden row. On the Prisma adapter, a scoped cursor reads its row under the read scope first: one extra lookup for a readable row, and only that lookup for an unreadable one.
@@ -502,7 +518,7 @@ Still not covered: guards and pipes (the operation's and the transaction's) see 
 
 The many-row operations act on the caller's rows only, like row-level security in a database. `update.many` returns the changed rows and `update.count` and `delete.count` return how many rows changed. (`delete.many` is not offered with the Prisma adapter; use `delete.count`, see [Operations reference](/docs/operations-reference#deletemany).) An `update.many` with an empty `where` by Ada changes her own posts and leaves everyone else's alone, with no error.
 
-An upsert is checked as an update when its row exists within the update and read scopes. When the row exists outside them it answers `A4002`, which reveals that the row exists, as a unique conflict would. Otherwise its create branch is checked as a create. Only that branch is sent to the database. If the row is deleted meanwhile, the call answers `A2003`, or `A4002` if the row is still there and the caller may no longer change it. If a row with the same unique value appears, `A2008`. Nothing is written.
+An upsert is checked as an update when its row exists within the update and read scopes. When the row exists outside them it answers `A4002`, which reveals that a row holds that key, as a unique conflict would (see [What a policy does not do](#what-a-policy-does-not-do)). Every policy refusal in an upsert, or in a write whose data holds a `$connectOrCreate` or `$upsert` at any depth, carries one message, `The policy does not allow this request on that row.`, whichever check refused it, so the message does not tell a hidden row from a free key the caller may not create. Otherwise its create branch is checked as a create. Only that branch is sent to the database. If the row is deleted meanwhile, the call answers `A2003`, or `A4002` if the row is still there and the caller may no longer change it. If a row with the same unique value appears, `A2008`. Nothing is written.
 
 ### Moving a row out and after conditions
 
@@ -548,7 +564,7 @@ Core asks the engine about every row the write reaches before it runs. So that t
 - An entry that names a row by another unique key than its identifier writes the row that had the key when the policy was asked. If another row takes the key meanwhile, that row is left alone. Rows a `$connect`, `$set` or `$disconnect` names must be there before the write.
 - A row a directive links or unlinks is held to the scope of the row that changes. A linked row that holds the reference (a to-many relation's rows, the back end of a one-to-one, a many-to-many relation's rows) must be in its update scope. A linked row whose parent holds the reference (a to-one relation's target) must be in its read scope. A linked row that changes then gets the after check and the move-out re-read, as an update does.
 - A unique update with a nested write on a row the caller can read but not change answers `A4002`, as the same update without one does. A row the caller cannot read, or that does not exist, answers `A2003`.
-- A to-many nested `$update` or `$delete` acts only on the rows within the update (or delete) scope, as `update.many` does, and leaves the others alone. A to-one one refuses the write when its row is outside the scope.
+- A to-many nested `$update` or `$delete` acts only on the rows within the update (or delete) scope, as `update.many` does, and leaves the others alone. A to-one one on a row the caller may read but not change (or delete) refuses the write with `A4002`. A to-one one on a row the caller may not read treats it as no row: `A2003`, with the same message as a `where` that matches no row, whatever its `where` says, and nothing is written. A relation filter in a nested `$update`'s or `$delete`'s `where` sees only the related rows the caller may read, as in a read.
 - A one-to-one link from the side that holds the reference, to a target another row holds, writes nothing. It is refused with nothing written: `A2008` when the caller may read that other row, and `A4002` when it may not, or `A2008` there too when the reference is required, since the database refuses it first. The refusal shows none of that row's values, but it does say that some row holds the target. This is checked just before the write, and a concurrent write can still take the target between the two.
 - A bulk create (`create.many`, `create.count`) whose records link or create related rows is refused with `A4002`. Create those records with `create.one`. The Prisma adapter takes no nested write in a bulk create anyway. With an adapter that offers a nested write in `update.many` and `update.count`, the policy refuses it the same way; the Prisma 7 adapter offers none there, so it answers `A2004` (`V1006`) with or without a policy. Use `update.unique` for each record.
 - A nested entry that gives its row another primary identifier is refused with `A4002`, and so is a write that changes a field related records hold in their own primary identifier (a `Line` whose identifier is `[folderId, position]`, beside a nested write of the folder's lines): the policy finds those rows again by the identifier they had. A write that changes its own row's primary identifier, or another key that rows refer to, beside a nested `$update` of the rows that refer to it through that relation is applied. Change the identifier in a step of its own.
@@ -601,8 +617,9 @@ Every refusal the policy makes answers `A4002`, HTTP `403`, and the client throw
 | `The policy does not allow this change: it moves a row of Resource "Post" out of what the caller may read.` | A move-out, rolled back. |
 | `The policy does not allow this change: a changed row of Resource "Post" does not meet the condition its update grant sets.` | A changed row failed its grant's `after` condition, rolled back. |
 | `The policy does not allow this nested write to link or unlink a row of Resource "Campaign" outside what the caller may change or read.` | A `$connect`, `$disconnect` or `$set` that reaches a row outside the scope described in [Nested writes](#nested-writes). |
-| `The policy does not allow this nested write to change a row of Resource "Post" outside what the caller may change.` | A to-one nested `$update` whose row is outside the update scope. |
-| `The policy does not allow this nested write to delete a row of Resource "Post" outside what the caller may delete.` | A to-one nested `$delete` whose row is outside the delete scope. |
+| `The policy does not allow this nested write to change a row of Resource "Post" outside what the caller may change.` | A to-one nested `$update` whose row the caller may read, outside the update scope. |
+| `The policy does not allow this nested write to delete a row of Resource "Post" outside what the caller may delete.` | A to-one nested `$delete` whose row the caller may read, outside the delete scope. |
+| `The policy does not allow this request on that row.` | Any refusal in an upsert, or in a write whose data holds a `$connectOrCreate` or `$upsert`, except a refusal of the operation or of a field the request sends, filters by or returns. |
 | `The policy does not allow this nested write to write a field of Resource "Post" on every row it reaches.` | A nested write sends a field, or links or unlinks a row through a reference field, that the caller may write only on some of the rows it reaches. |
 | `The policy does not allow this write to link a row another row holds.` | A one-to-one link to a target held by a row the caller may not read. |
 | `The policy does not allow writing a field of Resource "Post" on the row this request creates.` | A row a nested write creates holds a field the caller's write grant does not allow for that row. A root create names the fields: `The policy does not allow writing "title" of Resource "Post" on the row this request creates.` |
@@ -617,12 +634,12 @@ Compare `A4001`, which stays the code of a guard's denial. A stage may also thro
 
 ## Known issues
 
-The known issues of each release, and the ones 1.0.0-rc.25 fixed, are on [Upgrading](/docs/upgrading#known-issues).
+The known issues of each release, and the ones 1.0.0-rc.26 fixed, are on [Upgrading](/docs/upgrading#known-issues).
 
 ## What a policy does not do
 
 - It does not check `framework.application` calls that name no principal, calls a stage makes through `ctx`, or `ctx.$sql`. They are server code.
-- A create or upsert that hits a unique constraint on a row the caller may not read still reveals that the row exists. That is a documented limit.
+- A create or upsert that hits a unique constraint on a row the caller may not read still reveals that a row holds that value (`A2008`). So does an upsert, a nested `$upsert` or a `$connectOrCreate` where the caller may create: a free key succeeds and a key a hidden row holds is refused. This is an availability check on a key the caller chose: it never tells what the row holds, and nothing is written to it. Where it matters, lock `id` against the caller's writes (leave it out of every create and update grant, or out of the exposure), let the server make identifiers (`@default(uuid())` or `@default(cuid(2))`; a default fills the value only when the caller sends none, so lock the field too), and treat other unique fields a caller can guess (a slug, an email, a sequential id) as public. To close it on a private Resource, give no caller both create and update on it, or leave `upsert` and the `$connectOrCreate` and `$upsert` directives out of its exposure. On PostgreSQL, a create branch rolled back after it ran still uses up an autoincrement value; this is slow and noisy to read, and stays open.
 - A write that names a row by reference does not reveal whether that row exists. A reference to a row that does not exist and a reference to a row the caller cannot read both answer `A4002`:
 
 ```text

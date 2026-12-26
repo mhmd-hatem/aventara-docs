@@ -108,7 +108,14 @@ A Resource takes `true`, `false` or an object; there is no list directly on a Re
 
 ### A relation needs `pagination` for a nested `limit`
 
-A relation exposed as `["select", "include", "filter", "order"]` can be read, filtered and ordered, but not paged: `{ discounts: { orderBy: { id: "asc" }, limit: 1 } }` is refused `422 V1006` at `…, "limit"` ("Nested limit pagination is not available on this edge."). Add `pagination` to the list. Its tokens are `limit`, `offset` and `cursor`, each its own argument inside the relation, and only a to-many relation takes them (a to-one takes none). `pagination: true` grants every token the adapter offers and `pagination: ["limit"]` only `limit`, so an `offset` or `cursor` is refused `V1006` the same way. It grants nothing else: `orderBy` is the `order` capability, a nested `where` is `filter: ["nested"]`, and counting (`"$count"`) is `reducers`. The top-level `limit` of a `find.many` is the operation's, not a field's. With the Prisma 7 adapter there is no `delete.many`; naming it is a startup error.
+A to-many relation that a layer lets callers read (`select` or `include`) must keep its `pagination`. Every list pages, a relation's rows per parent included: without a `limit`, a relation reads a page of `maxListLimit` rows for each parent row, and `limit`, `offset` and `cursor` are the only way to the rest. So a layer that takes them away is refused at startup with `CONFIG_INVALID_VALUE`, naming the layer, the Resource and the field. That covers an exemption `pagination: true`, a token list such as `pagination: ["cursor"]`, `"pagination"` in a capability list, and an `exposed: false` layer whose grant leaves it out (`["select", "include", "filter", "order"]`). It holds on the root, `application`, `client` and `agent` layers. To keep callers from reading the relation, hide the relation itself (`fields: { discounts: true }`).
+
+```text
+configuration  CONFIG_INVALID_VALUE  client.exemptions.resources.Product.fields.discounts
+  client.exemptions.resources.Product.fields.discounts: the client layer keeps the to-many relation "Product.discounts" readable and takes its pagination away. A list always pages, ...
+```
+
+The tokens are `limit`, `offset` and `cursor`, each its own argument inside the relation, and only a to-many relation takes them (a to-one takes none). `pagination` grants nothing else: `orderBy` is the `order` capability, a nested `where` is `filter: ["nested"]`, and counting (`"$count"`) is `reducers`. The top-level `limit` of a `find.many` is the operation's, not a field's. With the Prisma 7 adapter there is no `delete.many`; naming it is a startup error.
 
 Exemptions only work with what is there. Plain assignment comes with the `create` or `update` capability itself: a token list under `update` narrows the directives (`$increment`, ...), never assignment.
 
@@ -343,7 +350,7 @@ contract-compilation  COMPILER_HIDDEN_REQUIRED_FIELD  client.exemptions.resource
 The message lists every way the layer still creates the Resource, and says "hides" for a hidden field and "cannot be written on create" for one whose `create` you exempted. Any one fix is enough:
 
 - expose one side: hide `author` or `authorId`, not both;
-- fill a hidden field with a `compute.create` stage, at the root or in that layer (a relation itself takes no compute, so give its reference field one; for a composite reference, every field you hide needs one);
+- fill a field hidden in that layer with a `compute.create` stage, at the root or in that layer (a relation itself takes no compute, so give its reference field one; for a composite reference, every field you hide needs one). Not a field hidden at the root: no Contract holds it, so the stage would never run, and `createFramework` refuses it (`CONFIG_INVALID_VALUE`). Hide such a field from the `client` and `agent` layers instead;
 - exempt the create operations, `operations: { create: true, upsert: true }`, and the nested creates the message names.
 
 ### Bulk creates need the reference field
@@ -414,7 +421,7 @@ client: {
     resources: {
       User: {
         operations: { find: ["unique"], update: ["unique"] },
-        fields: { id: ["select", "filter"], posts: { select: true, update: ["$connect", "$delete"] } },
+        fields: { id: ["select", "filter"], posts: { select: true, pagination: true, update: ["$connect", "$delete"] } },
       },
       Post: { operations: { find: ["many"] }, fields: { id: ["select", "filter"], title: ["select"] } },
     },
@@ -433,7 +440,7 @@ The server-side typed calls (`framework.application`, `framework.client`, `frame
 
 ### Layers above and below
 
-A layer starts from what the layer above it serves. Under a root with `exposed: true` that dropped `$delete` from `User.posts`, a client with `exposed: false` that grants `posts: ["select", "update"]`, and lets callers create and update posts, gets the relation's update directives without `$delete`, and starts. Naming a dropped directive there (`posts: { update: ["$delete"] }`, or a `$create` or `$update` the root dropped) is refused with `COMPILER_READ_ONLY_NESTED_WRITE`, not as a widening: the message says the target deletes, creates or updates nothing in the layer above. Give the target the operation or a field writable there, or leave the directive out. The same holds further down, for an agent that extends that client. If the relation's member lost everything, there is nothing left to grant, and `posts: ["select", "update"]` is refused the same way: grant `posts: ["select"]`. A directive the root hid on purpose (`posts: { update: ["$delete"] }` under `exposed: true`) is a widening, as for any other hidden token.
+A layer starts from what the layer above it serves. Under a root with `exposed: true` that dropped `$delete` from `User.posts`, a client with `exposed: false` that grants `posts: ["select", "pagination", "update"]`, and lets callers create and update posts, gets the relation's update directives without `$delete`, and starts. Naming a dropped directive there (`posts: { update: ["$delete"] }`, or a `$create` or `$update` the root dropped) is refused with `COMPILER_READ_ONLY_NESTED_WRITE`, not as a widening: the message says the target deletes, creates or updates nothing in the layer above. Give the target the operation or a field writable there, or leave the directive out. The same holds further down, for an agent that extends that client. If the relation's member lost everything, there is nothing left to grant, and `posts: ["select", "pagination", "update"]` is refused the same way: grant `posts: ["select", "pagination"]`. A directive the root hid on purpose (`posts: { update: ["$delete"] }` under `exposed: true`) is a widening, as for any other hidden token.
 
 ## Every name must exist
 

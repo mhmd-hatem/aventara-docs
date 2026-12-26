@@ -251,18 +251,18 @@ A field whose `order` capability was taken away by [exposure](/docs/exposure) is
 
 | Argument | Meaning |
 |---|---|
-| `limit` | How many rows to return. Capped by `maxListLimit` (250 by default). |
+| `limit` | The page size: how many rows to return. At most `maxListLimit` (250 by default), which is also the page size when you send no `limit`. |
 | `offset` | How many rows to skip. |
 | `cursor` | Start at this row (an identifier), inclusive. Needs an explicit `orderBy`. |
 
-`find.many` has no default `limit`: ask for what you need. Over the cap the call fails with `A2009` / `V1014`:
+Every list read reads one page. A `find.many` without a `limit` reads `maxListLimit` rows, never every row that matches. A `limit` over `maxListLimit` is refused with `A2009` / `V1014`, never cut down:
 
 ```ts
 await avClient.Post.find.many({ limit: 1000 });
 // AvValidationError A2009: { path: ["arguments","limit"], code: "V1014", message: "limit exceeds maxListLimit (250)." }
 ```
 
-The cap is checked at run time: the type of `limit` allows any number, so a call over it compiles and fails when it runs. It is the cap of the layer that makes the call, set under `limits` in [the configuration](/docs/limits-and-safety#changing-them):
+The type of `limit` allows any number, so a call over the cap compiles. The generated client refuses it before it sends the call, with the same `AvValidationError` the server answers; the server checks it again. It is the cap of the layer that makes the call, set under `limits` in [the configuration](/docs/limits-and-safety#changing-them):
 
 | Caller | Its `maxListLimit` |
 |---|---|
@@ -270,7 +270,7 @@ The cap is checked at run time: the type of `limit` allows any number, so a call
 | An MCP agent | The agent layer's: `agent: { limits: { maxListLimit } }` if set, else the layer it [extends](/docs/mcp#what-an-agent-can-reach-the-agent-layer) (the client layer by default). |
 | Server code: `framework.application`, `appTx`, a stage's `ctx` calls | The application layer's: the root's unless `application: { limits: { maxListLimit } }` sets its own. |
 
-The same cap holds for a nested to-many relation's `limit`. It bounds only a `limit` you send: a `find.many` without `limit` is not capped and answers every match. To read more rows than the cap, read them in pages (below), ordered by a unique field.
+A to-many relation in a `select` or `include` pages the same way, for each parent row: without a `limit` it reads `maxListLimit` related rows per parent, at every depth and in the rows a write returns too. A relation named by its name alone (`select: ["posts"]`) reads one page. A relation selected for its `$count` alone reads no rows, and its `$count` is the whole relation's. There is no way to turn paging off; a layer that keeps a to-many relation readable but takes its `pagination` away is refused at startup ([Exposure](/docs/exposure#a-relation-needs-pagination-for-a-nested-limit)). To read more rows than one page, read the next pages (below), ordered by a unique field. A page shorter than the page size is the last one.
 
 ### limit and offset
 

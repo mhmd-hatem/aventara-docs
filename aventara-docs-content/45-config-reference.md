@@ -25,6 +25,8 @@ The object has a root, two overlays, `application` (your server-side code) and `
 | `access` | yes | no | no | no | Root only; optional. Not together with `policy`, nor with the host's `state` option. |
 | `diagnostics` | yes | no | no | no | Root only. |
 | `misuse` | yes | no | no | no | Root only; optional. |
+| `observers` | yes | no | no | no | Root only; optional. |
+| `observerHeaders` | yes | no | no | no | Root only; optional. |
 | `extends` | no | no | no | yes | Agent only: `"client"` (default), `"application"` or `"root"`. |
 | `exposed` | yes | yes | yes | yes | Overlays only narrow the root's view; `agent` only narrows its parent's. Root default `true`. Required in a layer that sets `exemptions`. |
 | `exemptions` | yes | yes | yes | yes | Only narrow. |
@@ -65,15 +67,16 @@ api: "api/v1?x=1"
 
 | | |
 |---|---|
-| Type | `string \| { path: string; authorization?: { servers: readonly string[]; verify: (token: string) => unknown \| null \| Promise<unknown \| null> } }` |
+| Type | `string \| { path: string; authorization?: { servers: readonly string[]; resource?: string; audiences?: readonly string[]; verify: (token: string, context: AvMcpTokenContext) => unknown \| null \| Promise<unknown \| null> } }` |
 | Default | none: MCP is off |
 | Layer | root only |
 
-Turns MCP on: the mount path of the MCP endpoint, normalized as `api` is. The object form adds OAuth: `servers` lists the authorization servers a caller's token comes from (absolute `https` URLs, at least one), and `verify(token)` resolves the caller for a good token and `null` for a bad one. A `verify` that throws is answered like a bad token (`401`) and also reported to `diagnostics`. The resolved endpoint is `framework.mcp` (`AvMcpEndpoint`), `undefined` when MCP is off. The tools are built from the [`agent` layer](#agent).
+Turns MCP on: the mount path of the MCP endpoint, normalized as `api` is. The object form adds OAuth: `servers` lists the authorization servers a caller's token comes from (absolute `https` URLs, at least one), and `verify(token)` resolves the caller for a good token and `null` for a bad one. A `verify` that throws is answered like a bad token (`401`) and also reported to `diagnostics`; one that returns `false`, `0` or `""` refuses the token, as `null` does. `resource` is the endpoint's public address (`https://api.example.com/mcp`): with it, a token is refused unless what `verify` returns has an `aud` naming that address, or a value in `audiences`. `verify`'s second argument, `AvMcpTokenContext`, is `{ resource }` when `resource` is set and `{}` otherwise. Without `resource`, no audience is checked and the endpoint warns once at startup (`AV_MCP_RESOURCE_UNSET`); `resource` becomes required in 1.0. See [MCP](/docs/mcp#authorization). The resolved endpoint is `framework.mcp` (`AvMcpEndpoint`), `undefined` when MCP is off. The tools are built from the [`agent` layer](#agent).
 
 ```ts
 mcp: "/mcp",
 mcp: { path: "/mcp", authorization: { servers: ["https://auth.example.com"], verify } },
+mcp: { path: "/mcp", authorization: { servers: ["https://auth.example.com"], resource: "https://api.example.com/mcp", verify } },
 ```
 
 ```text
@@ -201,6 +204,30 @@ One event per refused value, never the value itself. The operation members are p
 {"kind":"unreadable-value","path":["arguments","where"],"origin":"application","resource":"User","family":"find","variant":"unique"}
 ```
 
+### `observers`
+
+| | |
+|---|---|
+| Type | `readonly AvOperationObserver[]` |
+| Default | none: nothing is observed |
+| Layer | root only |
+
+Operation observers, told in list order. Each has any of three members: `admit(facts: AvAdmitFacts)` may refuse a client or agent operation before the policy and any guard (`AvAdmitVerdict`), `observe(outcome: AvOperationOutcome)` is told each operation's outcome, and `committed(event: AvCommitEvent)` is told what each committed unit changed (`AvCommittedChange`). Every fact carries `within` (`AvWithin`). An `A2015` verdict may carry `retryAfter` and `headers` (`AvRateLimitHeaders`). The guide is [Operation observers](/docs/operation-observers).
+
+### `observerHeaders`
+
+| | |
+|---|---|
+| Type | `readonly string[]` |
+| Default | none |
+| Layer | root only |
+
+More request headers an observer's `admit` is told, beside the safe ones it always is. Matched whatever their case, and told exactly as the client sent them. `authorization`, `cookie`, `cookie2`, `proxy-authorization` and `set-cookie` can never be named, and neither can `__proto__`, `constructor` or `prototype`: startup fails. See [Operation observers](/docs/operation-observers#what-admit-is-told).
+
+```ts
+observerHeaders: ["x-tenant"],
+```
+
 ### `policy`
 
 > **Security notice: a policy engine must answer "no access" with `false`, never `{ OR: [] }`**
@@ -240,6 +267,7 @@ const framework = await createFramework({
 | `governed` | `{ [Resource]: string[] }`: fields and relations left out of every default projection. |
 | `paths` | `{ [rule]: string[][] }`: the relation paths and operators the rules filter on, each path a list of segments such as `["Note", "campaign", "members", "some", "userId", "equals"]`. |
 | `afterChecks` | `{ [Resource]: ["update"] }`: the updates whose grants carry an `after` condition. |
+| `hosted({ held, limits })` | Optional. Called once at startup, after every startup check. `limits` is `{ maxBooleanNodes, maxNestingDepth, maxJsonDepth }`, the root's limits; a condition is checked against the root's `maxBooleanNodes`, `maxNestingDepth` and `maxJsonDepth` when a request uses it, never a layer's, and one over them answers `500` `A3000`. Throw to refuse an oversized rule at startup ([Policies](/docs/policies#what-the-engine-answers)). |
 
 `governed`, `paths` and `afterChecks` are checked against the Core Contract when the framework is constructed. A name or path the Contract does not have is `CONFIG_INVALID_VALUE`, naming the Resource or the rule. A missing `policy.engine` or `policy.principal` is `CONFIG_REQUIRED`. Only `governed` reaches a Contract (a `governed: true` mark on each such field and relation), so the Contract hash changes only when that set changes. Policies never reach the ClientContract.
 
@@ -393,11 +421,11 @@ See [Transactions](/docs/transactions).
 |---|---|---|---|
 | `maxRequestBytes` | `1048576` | Decoded size of a request body. | `413 A2010` (HTTP only) |
 | `maxNestingDepth` | `12` | Depth of nested projections, relation filters, `NOT`/`not` chains and writes. | `A2009` / `V1013` |
-| `maxListLimit` | `250` | The `limit` of a list or of a nested relation. | `A2009` / `V1014` |
+| `maxListLimit` | `250` | The largest `limit` of a list or of a nested to-many relation, and the page size when a read sends none. | `A2009` / `V1014` |
 | `maxTransactionOperations` | `20` | Steps in one transaction plan, reads and `$sql` steps included. `POST /_all` is bound by `maxAll`, not by this. | `A2009` / `V1014` |
 | `maxTransactionWrites` | `20` | Write steps in one transaction plan: `create`, `update`, `upsert`, `delete`, and each `$sql` step (counted as a write). Reads are not counted. It defaults to `20` on its own, whatever `maxTransactionOperations` is set to: raising only the step limit still caps a plan at 20 writes, so raise both. It counts steps, not rows: a `create` step with nested `$create`s is one write. | `A2009` / `V1014` at `["operations"]` |
 | `maxBooleanNodes` | `50` | Nodes in a `where` boolean tree (`AND` / `OR` / `NOT`). | `A2009` / `V1015` |
-| `maxJsonDepth` | `64` | Levels of nesting inside a Json field's value. | `A2009` / `V1021` |
+| `maxJsonDepth` | `64` | Levels of nesting inside a Json field's value. A policy condition is held to the root's value too (`500` `A3000`). | `A2009` / `V1021` |
 | `maxAll` | `10` | Operations in one `POST /_all` ([Operation Sets](/docs/operation-sets)). In-process `all` is not bound by it. | `A2009` / `V1014` at `["operations"]` (HTTP only) |
 | `maxAllConcurrency` | `4` | Operations of one Operation Set running at once; the rest wait. Also bounds in-process `all`'s `avLazy` calls. | none |
 

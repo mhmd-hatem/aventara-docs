@@ -45,7 +45,7 @@ Response success codes are the same in the envelope and in the HTTP status: `cre
 | `select` | `["id", "name", { posts: { select: [...], where?, orderBy?, limit?, offset?, cursor? } }]` | Fields, and relations in object form to customize them. A nested `"$count"` reducer on a to-many relation changes its result shape. `"$defaults"` stands for the level's default projection (`["$defaults", "email"]` is the defaults plus `email`); valid in `select` only ([Querying](/docs/querying#defaults)). |
 | `include` | `["posts", "author"]` | Default scalars plus the named relations (default projection). |
 | `orderBy` | `{ field: "asc" \| "desc" }`, an array of those, or `{ field: { sort, nulls: "first" \| "last" } }` | `nulls` only on nullable fields that allow it. |
-| `limit` | non-negative integer | At most `maxListLimit` (default 250). |
+| `limit` | non-negative integer | The page size. At most `maxListLimit` (default 250); left out, a page of `maxListLimit` rows. |
 | `offset` | non-negative integer | |
 | `cursor` | an object holding exactly the ordered scalar fields | Needs an explicit `orderBy` ending in a unique tie-breaker. |
 | `data` (create) | `{ field: value, relation: { $create \| $connect \| $connectOrCreate } }` | Scalar assignments plus nested relation directives. |

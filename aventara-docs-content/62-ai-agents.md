@@ -42,7 +42,7 @@ AGENTS.md
 To refresh them after upgrading, run `aventara skill` in the project, with the CLI at your `@aventara/core` version:
 
 ```bash
-npx @aventara/cli@1.0.0-rc.25 skill
+npx @aventara/cli@1.0.0-rc.26 skill
 ```
 
 It reads the installed `@aventara/core`'s version and `ERRORS.md` (it runs none of your packages), then:
@@ -75,7 +75,7 @@ description: Build and change this project's Aventara API (NestJS or Next.js, Pr
 
 # Aventara
 
-Aventara turns the Prisma schema into a typed API: every model is a Resource with standard operations (`find`, `create`, `update`, `delete`, `upsert`), served at `api` (`/api`) and called from the generated frontend client. You configure the models' operations; you do not wrap them in controllers. Logic that is not one of those operations (a health check, a report, a webhook) goes in your own Nest controller or service, which calls `framework.application` and sits behind Nest guards. Written for `@aventara/core` 1.0.0-rc.25.
+Aventara turns the Prisma schema into a typed API: every model is a Resource with standard operations (`find`, `create`, `update`, `delete`, `upsert`), served at `api` (`/api`) and called from the generated frontend client. You configure the models' operations; you do not wrap them in controllers. Logic that is not one of those operations (a health check, a report, a webhook) goes in your own Nest controller or service, which calls `framework.application` and sits behind Nest guards. Written for `@aventara/core` 1.0.0-rc.26.
 
 There is one way to do each task. Follow these rules; the reference files hold the detail:
 
@@ -276,6 +276,9 @@ The types catch each of these; knowing them saves a round per guess.
 | `where: { postId_userId: { postId, userId } }` (a compound `@@unique`) | flat: `where: { postId, userId }`, every field of one `@unique` or `@@unique` (`V1007` when one is missing) |
 | `take`, `skip` | `limit`, `offset`; `cursor: { id }` needs an explicit `orderBy` (`V1009` without one) |
 | `_count` | `"$count"` in a `select` list, or `find.count({ where })` |
+| `orderBy: { comments: { _count: "desc" } }` | `orderBy: { comments: { $count: "desc" } }` (`V1006` for `_count`) |
+| `where: { author: { is: null } }`, `{ author: { isNot: null } }` (a to-one relation) | `{ author: null }`, `{ NOT: { author: null } }` (`V1005` for `is`/`isNot`) |
+| `where: { author: { is: { name } } }`, `{ author: { isNot: { name } } }` | the target's filter directly: `{ author: { name } }`, `{ NOT: { author: { name } } }` |
 | `connect`, `create`, `set` (relations) | `$connect`, `$create`, `$connectOrCreate`, `$disconnect`, `$set`, `$update`, `$delete`, `$upsert` |
 | nested `update` / `delete` / `upsert` on a relation | to-many: `{ $update: { where, data } }` (`where` required), `{ $delete: { where } }`, `{ $upsert: { where, create, update } }`, each an object or an array of them. To-one: `{ $update: { data } }` (`where` optional; a bare `{ $update: { active: false } }` is refused `V1012`, "$update requires a data object"), `{ $delete: true }` or `{ $delete: { where } }`, `{ $upsert: { create, update } }` (`where` optional) |
 | `increment`, `push` | `{ $increment: 1 }`, `$decrement`, `$multiply`, `$divide`, `$push` |
@@ -286,7 +289,7 @@ The types catch each of these; knowing them saves a round per guess.
 
 A call resolves to the data: the record, the list or the count. `find.first`, `update.first` and `delete.first` resolve `null` when no row matches, including when another writer changed the row between their read and their write (in a transaction, an `update.first` that also writes related rows throws `AvNotFoundError` then, and nothing is written); a `unique` operation that matches no row throws `AvNotFoundError` (`A2003`).
 
-A `limit` above the server's `limits.maxListLimit` (default `250`) is refused at run time with `AvValidationError` `A2009` / `V1014`, at the top of a list and on a to-many relation in a `select` or `include`; the type allows any number. `maxListLimit` bounds only a `limit` you send: a `find.many` with no `limit` answers every match. A client call (this client over HTTP, or in process on a Next server) is bound by the client layer's limit: the root's `maxListLimit` unless `client: { limits: { maxListLimit } }` sets its own (an MCP agent: the agent layer's: its own `agent: { limits: { maxListLimit } }`, else the layer it `extends`, the client's by default). Server code is bound too: `framework.application` (and `appTx`, `ctx` calls) reads the application layer's limits: the root's `maxListLimit` (default `250`) unless `application: { limits: { maxListLimit } }` sets its own. Read a long list in pages:
+A `find.many` reads one page. `limit` is the page size, and the server's `limits.maxListLimit` (default `250`) is the largest page: without a `limit`, a `find.many` reads a page of `maxListLimit` rows, never every match. A larger `limit` is refused with `AvValidationError` `A2009` / `V1014`, at the top of a list and on a to-many relation in a `select` or `include`; it is never cut down to the page size. The generated client refuses it before it sends the call, with the server's code, path and message (the client contract carries `maxListLimit`); its issues name the oversized limits only, so any other problem of the call comes from the server once the limit is fixed. The type allows any number. A to-many relation in a `select` or `include` reads one page the same way, for each parent row: without a `limit`, a page of `maxListLimit` related rows (named alone, `"posts"`, too); read the rest with the relation's own `offset` or `cursor`. A relation selected for its `$count` alone reads no rows, and its count is the whole relation's. A client call (this client over HTTP, or in process on a Next server) is bound by the client layer's limit: the root's `maxListLimit` unless `client: { limits: { maxListLimit } }` sets its own (an MCP agent: the agent layer's: its own `agent: { limits: { maxListLimit } }`, else the layer it `extends`, the client's by default). Server code is bound too: `framework.application` (and `appTx`, `ctx` calls) reads the application layer's limits: the root's `maxListLimit` (default `250`) unless `application: { limits: { maxListLimit } }` sets its own. Read a long list in pages, with `offset` or with `cursor` and the same `orderBy`; a page shorter than the page size is the last one:
 
 ```ts
 const rows: { id: number; title: string }[] = [];
@@ -298,6 +301,8 @@ for (let offset = 0; ; offset += 250) {
 ```
 
 Order by a unique field so pages neither skip nor repeat rows. For a large table, page with `cursor: { id: last.id }` and `offset: 1` instead of a growing `offset`.
+
+The types do not know the server's other limits either. A filter, projection or nested write deeper than `limits.maxNestingDepth` (default `12`) compiles, then is refused with `AvValidationError` `A2009` / `V1013`. In a `where`, each `AND`, `OR` and `NOT` is a level, as each relation is and each `not` nested in a field's filter (`{ title: { not: { not: … } } }`): drop an `AND` or `OR` around a single condition, or filter on a reference field (`authorId`) instead of through its relation. A request with more `where` nodes than `limits.maxBooleanNodes` (default `50`) is refused with `A2009` / `V1015`: each key of every `where` counts, the `where` of each nested `$update` or `$delete` included, even one that names its row by `id`, so a save that names many nested rows goes out as several calls (in one `transaction` if they belong together).
 
 | Prisma type | In arguments and results |
 |---|---|
@@ -320,7 +325,7 @@ Every outcome that is not a success throws. Branch on the class or on `error.cod
 |---|---|---|
 | `AvValidationError` | `A2004`, `A2007`, `A2009` | The arguments break a rule, a transaction `$ref` is wrong, or a limit is crossed. |
 | `AvNotFoundError` | `A2003` | A `unique` operation matched no row. |
-| `AvConflictError` | `A2008`, `A2013`, `A2015` | The operation was not applied. For a write: without `forceTransaction`, writes made before it may already be saved, such as the operation's own write when an after hook's call fails. Branch on `error.code`, never retry by the class alone: a duplicate or a missing parent (`A2008`: change the data), another writer changed the row first (`A2013`: read again and retry), or too many requests (`A2015`, HTTP 429, the authentication library's rate limit: back off before retrying, never at once). |
+| `AvConflictError` | `A2008`, `A2013`, `A2015` | The operation was not applied. For a write: without `forceTransaction`, writes made before it may already be saved, such as the operation's own write when an after hook's call fails. Branch on `error.code`, never retry by the class alone: a duplicate or a missing parent (`A2008`: change the data), another writer changed the row first (`A2013`: read again and retry), or too many requests (`A2015`, HTTP 429, a rate limit: back off before retrying, never at once, at least the `Retry-After` seconds when the answer has them). |
 | `AvAuthError` | `A4000`, `A4001`, `A4002` | Sign in first (`A4000`), or not allowed (`A4001`, `A4002`). |
 | `AvContractMismatchError` | `A2005` | The client is stale: regenerate it (`reference/client-setup.md`). |
 | `AvProtocolError` | `A2000`, `A2001`, `A2002`, `A2006`, `A2010`, `A2011`, `A2012` | A request the server cannot read or route. |
@@ -665,13 +670,15 @@ A shape is checked on every write and types the generated client. Changing one c
 ```text
 root
   api            "/api": where the protocol is mounted (root only)
-  mcp            "/mcp" or { path, authorization: { servers, verify } }: turns MCP on (root only); verify(token) resolves the caller or null, and what it resolves is ctx.$state.mcp.claims
+  mcp            "/mcp" or { path, authorization: { servers, resource?, audiences?, verify } }: turns MCP on (root only); verify(token) resolves the caller or null (any falsy value refuses), and what it resolves is ctx.$state.mcp.claims; set resource to the endpoint's public URL and an aud it returns must hold it (or an audiences entry), else 401; without resource no audience is checked and a warning says so
   adapter        joined in app.module.ts, never written here: await createPrismaAdapter({ ...adapter, client }) (root only)
   prebuilt       serverless and edge only, joined where the framework is created: aventaraContracts (root only); a stale file is not used (AVENTARA_PREBUILT_STALE)
   policy         { engine, principal }: a policy engine checks every client and agent request (root only)
   access         an access provider such as Aventara Access: its policy plus each request's state (root only; not with policy, nor with the host's state option)
   diagnostics    (d: AvDiagnostic) => void: the real error behind every A3xxx (root only)
   misuse         (e: AvMisuseEvent) => void: refused unreadable server-side input (root only)
+  observers      [{ admit?, observe?, committed? }]: told about every operation, admit may refuse first (root only)
+  observerHeaders  ["x-tenant"]: more request headers observers' admit is told beside the safe ones (user-agent, x-forwarded-for, forwarded, x-real-ip, origin, referer, content-type, content-length, accept, accept-language, aventara-request-id, aventara-protocol-version, aventara-contract-hash, host, x-forwarded-host, x-forwarded-proto, ward-challenge); any case; told verbatim; never authorization, cookie, cookie2, proxy-authorization or set-cookie (root only); headers only: principal and ctx.$state reach observers as they are
   application    overlay for your server code (framework.application, appTx, ctx calls)
   client         overlay for remote callers (HTTP, the generated client)
   agent          overlay for AI agents over MCP, plus extends: "client" | "application" | "root"
@@ -740,7 +747,7 @@ An override wins when present, not when truthy (`false` overrides). An explicit 
 | a family | `find`: `first`, `unique`, `many`, `count`; `create`: `one`, `many`, `count`; `update`: `first`, `unique`, `many`, `count`; `delete`: `first`, `unique`, `count`; `upsert`: `unique` |
 | a scalar field | `select`, `filter`, `order`, `orderNulls`, `create`, `update` |
 | a relation field | `select`, `include`, `filter`, `order`, `pagination`, `reducers`, `create`, `update` |
-| `pagination` tokens | `limit`, `offset`, `cursor`: `pagination: true` grants every token the adapter offers, a list only those it names. They page a to-many relation read in a `select` or `include` (`{ discounts: { orderBy, limit: 1 } }`); without the token the call is refused `V1006` ("Nested limit pagination is not available on this edge."), and a to-one relation takes none. `order` (`orderBy`) and `filter: ["nested"]` (`where`) are separate capabilities; `reducers` grants `$count` |
+| `pagination` tokens | `limit`, `offset`, `cursor` page a to-many relation read in a `select` or `include` (`{ discounts: { orderBy, limit: 1 } }`). A list always pages, with no opt-out: a to-many relation a layer keeps readable keeps every token the adapter offers, and a layer that hides one (Omit) or leaves one out (Pick) is refused at startup with `CONFIG_INVALID_VALUE`, naming the layer, the Resource and the field. To take a relation away, hide the relation itself. A to-one relation takes none. `order` (`orderBy`) and `filter: ["nested"]` (`where`) are separate capabilities; `reducers` grants `$count` |
 | `"read"` names | a scalar's `select`, `filter`, `order`, `orderNulls`; a relation's `select`, `include`, `filter`, `order`, `pagination`, `reducers` |
 | a capability's tokens | `filter`: operators (`equals`, `in`, `contains`, …); `create`/`update`: directives (`$increment`, `$push`, …); relation `create`/`update`: `$create`, `$connect`, `$connectOrCreate`, `$disconnect`, `$set`, `$update`, `$delete`, `$upsert` |
 
@@ -754,6 +761,8 @@ Prisma has no `delete.many`. Common shapes:
 - A public client that reaches only what the frontend calls: `client: { exposed: false, exemptions: { resources: { Post: { operations: { find: ["many", "unique"] }, fields: { id: ["select", "filter"], title: ["select"] } } } } }`. A unique operation needs its identifier exposed with its `filter`, since a unique `where` filters on it (`COMPILER_MISSING_IDENTIFIER`); a field a layer may not filter on, a write-only secret say, is no identifier there.
 
 A hidden field disappears from that layer's inputs, outputs, filters, ordering and the generated client. A client exemption changes the contract hash: regenerate the frontend client.
+
+A field the root hides is in no Contract, so no stage on it ever runs. A server-owned reference (`ownerId`, filled by `compute.create`) must therefore be hidden from the `client` (and `agent`) layer, never at the root: hidden at the root, its compute stage would not run and a caller who writes the relation (`owner: { $connect }`) would set the owner. `createFramework` refuses a `compute.create`/`compute.update` stage, a field pipe, a guard or a validator on a field the root hides (`CONFIG_INVALID_VALUE`, at the stage's path in its layer). A `compute.read` stage on it is not refused: nothing reads the field.
 
 ## A model managed elsewhere
 
@@ -786,7 +795,7 @@ sits in a schema your datasource lists, list it as external as well, or `prisma 
 |---|---|---|
 | `maxRequestBytes` | `1048576` | `A2010` |
 | `maxNestingDepth` | `12` | `A2009` / `V1013` |
-| `maxListLimit` | `250` | `A2009` / `V1014` |
+| `maxListLimit` | `250` | the largest page a `find.many` or a to-many relation (per parent) reads, and its page when it sends no `limit`: a larger `limit` is `A2009` / `V1014` |
 | `maxTransactionOperations` | `20` | steps in one transaction plan, reads and `$sql` steps included: `A2009` / `V1014` (`POST /_all` is bound by `maxAll` instead, and is not atomic) |
 | `maxTransactionWrites` | `20` | `create`/`update`/`upsert`/`delete` steps in one plan, each `$sql` step counted as a write: `A2009` / `V1014` |
 | `maxBooleanNodes` | `50` | `A2009` / `V1015` |
@@ -795,6 +804,20 @@ sits in a schema your datasource lists, list it as external as well, or `prisma 
 | `maxAllConcurrency` | `4` | operations of one set running at once; the rest wait (at least `1`) |
 
 `POST /_all` is not a transaction: `maxAll` bounds it, not the two plan limits, and its writes do not roll back together.
+
+`maxNestingDepth` counts every relation, nested write and `AND`/`OR`/`NOT` level of a request, and each `not` nested in a field's filter. `maxBooleanNodes` counts every key of every `where` in one request, in one tally: the root `where` (not on a `unique` operation), each returned relation's `where`, and each nested `$update`/`$delete` `where`, even one that names its row by a unique key alone. At the default `50`, an update naming 51 nested rows by `id` is refused: split it into calls in one transaction. The generated client's types know none of these limits: a call over one compiles and is refused at run time.
+
+A policy's row conditions (an engine's `scopeOf` answer, a per-row field grant, an `exists` question) are held to the root's `maxNestingDepth`, `maxBooleanNodes` and `maxJsonDepth` too, never a layer's own. The engine is told these limits when the Framework is built (`hosted({ held, limits })`) and should refuse a rule over any of them there, so `createFramework` fails with the engine's error naming the rule. A condition an engine lets through is still checked when a request uses it, and answers that request `A3000`, while callers the rule does not cover are answered as usual.
+
+## Policies: what a hidden row still reveals
+
+A to-many relation leaves out the rows the caller may not read. A to-one relation cannot leave out its row, so a policy that hides the target row (a draft) and not the parent gives that row away three ways:
+
+- Reading the relation (in `select` or `include`) refuses the whole read with `403 A4002`, not `null`, even when the relation is optional. A parent whose relation is empty answers `null`, so the difference shows that a hidden row is there.
+- A filter `{ NOT: { loreEntry: null } }` matches the parent of a hidden row, so a `count` or a list tells the same.
+- The reference field (`loreEntryId`) is a plain field: reading it returns the hidden row's id.
+
+To close it, either govern the relation and its reference field together (the engine's `governed` list, then a field grant to the callers who may see them), so every read or filter of either is refused for the others, whatever is behind it; or rule the target readable wherever the parent is. To list the links for everyone, read them from the to-many side (`LoreEntry.races`), which leaves unreadable rows out. With Aventara Access, its skill has the rules for both.
 
 ## Transactions
 
@@ -1711,7 +1734,7 @@ agent: {
 },
 ```
 
-On NestJS, without `mcp.authorization` the endpoint answers callers on the same machine only (for your coding agent while developing); set `authorization: { servers, verify }` before deploying. On Next.js, `mcp` always needs `authorization`: without it the configuration is a type error, and building the Framework (`ready()`) refuses it. `servers` lists the OAuth authorization servers (https URLs) your agents get tokens from; `verify(token)` checks one bearer token and resolves the caller (the token's claims, say), or `null` to answer `401`. What it resolves is each tool call's `ctx.$state.mcp.claims`, beside what the host's `state` seeds: declare it in `AvState` (`mcp?: { claims: … }`) and authorize agents from it in the `agent` layer's guards. A guard can tell an agent apart: `ctx.$origin === "agent"`.
+On NestJS, without `mcp.authorization` the endpoint answers callers on the same machine only (for your coding agent while developing); set `authorization: { servers, verify }` before deploying. On Next.js, `mcp` always needs `authorization`: without it the configuration is a type error, and building the Framework (`ready()`) refuses it. `servers` lists the OAuth authorization servers (https URLs) your agents get tokens from; `verify(token)` checks one bearer token and resolves the caller (the token's claims, say), or `null` to answer `401`. Set `authorization.resource` to the endpoint's public URL (`https://api.example.com/mcp`) and return the claims with their `aud`: Aventara refuses a token whose `aud` holds neither that URL nor one of `authorization.audiences` (for an `aud` that is a name, such as Entra ID's `api://…`). If `verify` checks the audience itself, check it against that same fixed URL, never against a URL read from the request, whose host a caller chooses. Without `resource`, no audience is checked and Aventara warns once at startup. What it resolves is each tool call's `ctx.$state.mcp.claims`, beside what the host's `state` seeds: declare it in `AvState` (`mcp?: { claims: … }`) and authorize agents from it in the `agent` layer's guards. A guard can tell an agent apart: `ctx.$origin === "agent"`.
 ````
 
 ### reference/errors.md

@@ -7,11 +7,48 @@ section: about
 
 # Changelog
 
-`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth, `1.0.0-rc.22` the twentieth, `1.0.0-rc.23` the twenty-first, `1.0.0-rc.24` the twenty-second and `1.0.0-rc.25` is the twenty-third (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+`1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth, `1.0.0-rc.22` the twentieth, `1.0.0-rc.23` the twenty-first, `1.0.0-rc.24` the twenty-second, `1.0.0-rc.25` the twenty-third and `1.0.0-rc.26` is the twenty-fourth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
+
+## 1.0.0-rc.26
+
+The current release, published under the `rc` dist-tag (install with `@rc`). Every list read now reads one page; three fixes for writes under a policy; operation observers; the MCP endpoint can check a token's audience. Upgrading from 1.0.0-rc.25: see [Upgrading](/docs/upgrading#from-100-rc25-to-100-rc26).
+
+**Security**
+
+- For policy engines you wrote yourself (Aventara Access is not affected): through a `NOT` over a to-one relation, a write could reach a row a read refuses, when the related row's compared field is NULL. Such a scope now holds in every operation. This is the known issue listed under 1.0.0-rc.25. Every release with a policy, 1.0.0-rc.4 to 1.0.0-rc.25, is affected, on SQLite and PostgreSQL.
+- Under a policy, a refused upsert, `$connectOrCreate` or nested `$upsert` could tell the caller that a row it may not read exists: a hidden key and a free key the caller may not create were refused with different messages. Such a write now refuses with one message: `The policy does not allow this request on that row.` Where the caller may create there, a free key still succeeds and a hidden key is still refused (see [Upgrading](/docs/upgrading#upsert-and-connectorcreate)).
+- Under a policy, a nested to-one `$update` or `$delete` on a related row the caller may not read answers `A2003` whatever its `where` says, as a `where` that matches no row does. Before, `A4002` or `A2003` told the caller what the row held. A relation filter in a nested `$update`'s or `$delete`'s `where` now sees only the rows the caller may read.
+- MCP: new option `mcp.authorization.resource` (and `audiences`). With it, a token whose `aud` does not name the endpoint is refused. Without it nothing changes, and the endpoint warns once at startup (`AV_MCP_RESOURCE_UNSET`). `verify` returning `false`, `0` or `""` now refuses the token.
+
+**Changes in behaviour**
+
+- A `find.many` without a `limit` reads a page of `maxListLimit` rows (`250` by default), and a to-many relation in a `select` or `include` without one reads a page of `maxListLimit` related rows per parent row. Before, both read every row that matched. This holds on every layer, server code included. A `limit` above `maxListLimit` is still refused (`A2009` / `V1014`).
+- A layer that keeps a to-many relation readable but exempts its pagination is refused at startup (`CONFIG_INVALID_VALUE`).
+- A write-side field stage (`compute.create`, `compute.update`, a field pipe, a guard or a validator) on a field hidden at the root is refused at startup (`CONFIG_INVALID_VALUE`). It never ran.
+- A caller who writes a relation whose reference field a `compute` stage fills gets `422` (`A2004`, `V1012`), not `500` (`A3004`).
+- A pipe's output is held to the `maxListLimit` of the layer the call runs on, not the root's.
+- Under a policy: a condition that compares a `json` field with a value deeper than the root's `maxJsonDepth` (default `64`) answers `500` (`A3000`), and the database is not queried. Before, it was sent at any depth. Raise `limits.maxJsonDepth` at the root, or flatten the value in the rule.
+- Under a policy: a `NOT` over a to-one relation whose condition has no NULL-safe form is a server error (`A3000`). A list field compared as a list, a field that is never NULL, an empty list (`in: []`, `notIn: []`) and a `Json` field compared whole now work inside `every`, `none` and `NOT`, where some of them were `A3000`.
+- The message for a `limit` set to `undefined` reads `limit must not be undefined: leave the key out for the default.`
+
+**Added**
+
+- Operation observers: the root option `observers`, each with any of `admit`, `observe` and `committed`, and `observerHeaders`. New types `AvOperationObserver`, `AvAdmitFacts`, `AvAdmitVerdict`, `AvRateLimitHeaders`, `AvOperationOutcome`, `AvCommitEvent`, `AvCommittedChange` and `AvWithin`. See [Operation observers](/docs/operation-observers).
+- An `A2015` answer over HTTP carries `Retry-After` and the `RateLimit` fields when the refusal gives them.
+- The execution option `live: { subscription }`, for server code that re-runs a live subscription's read.
+- A policy engine's `hosted` is told `limits: { maxBooleanNodes, maxNestingDepth, maxJsonDepth }`, the root's limits, so it can refuse an oversized rule at startup.
+- The generated client refuses a `limit` above the client contract's `maxListLimit` before it sends the call. MCP's `find` and `transaction` tools state the page size.
+- `verify` gets a second argument, `AvMcpTokenContext` (`{ resource }` when `resource` is set, `{}` otherwise).
+- The Prisma 7 adapter reads a paged relation under any number of parent rows, in chunks under the driver's parameter limit.
+- `aventara new --skip-git`, and `aventara new` inside a git repository, write Nest's `.gitignore` followed by Aventara's lines.
+
+**Known issues**
+
+- Three remain, all on PostgreSQL only. See [Known issues](/docs/upgrading#known-issues) for each one and its way around.
 
 ## 1.0.0-rc.25
 
-The current release, published under the `rc` dist-tag (install with `@rc`). Two security fixes in how a policy decides which rows a scope or a field grant covers. Upgrading from 1.0.0-rc.24: see [Upgrading](/docs/upgrading#from-100-rc24-to-100-rc25).
+Two security fixes in how a policy decides which rows a scope or a field grant covers. Upgrading from 1.0.0-rc.24: see [Upgrading](/docs/upgrading#from-100-rc24-to-100-rc25).
 
 **Security**
 
@@ -32,7 +69,8 @@ Each check is still one statement, a filter on a per-row-readable field runs no 
 
 **Known issues**
 
-- A policy condition on a `Json` field inside a to-many `every` or `none`, or under `NOT` (an Access deny included), answers `A3000` on every request to that Resource. It fails closed; nothing leaks. Test a non-`Json` field there, or write the rule as a plain `some`. A fix for plain `Json` equality is planned for 1.0.0-rc.26.
+- Security, for policy engines you wrote yourself (Aventara Access is not affected): through a `NOT` over a to-one relation, a write can reach a row a read refuses, when the related row's compared field is NULL. Name the NULL inside the relation filter: `{ NOT: { author: { OR: [{ name: { equals: "ann" } }, { name: null }] } } }`. Fixed in 1.0.0-rc.26.
+- A policy condition on a `Json` field inside a to-many `every` or `none`, or under `NOT` (an Access deny included), answers `A3000` on every request to that Resource. It fails closed; nothing leaks. Test a non-`Json` field there, or write the rule as a plain `some`. Fixed in 1.0.0-rc.26 for a whole-value comparison; a `Json` path there stays refused.
 - Three more remain, all on PostgreSQL only.
 - See [Known issues](/docs/upgrading#known-issues) for each one and its way around.
 

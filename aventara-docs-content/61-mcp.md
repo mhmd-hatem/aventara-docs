@@ -15,7 +15,7 @@ This page is about your application serving its data to agents. For the coding a
 
 ## Setup
 
-Install `@aventara/mcp` beside `@aventara/nest`, pinned to the same version as `@aventara/core` (here, `1.0.0-rc.25`):
+Install `@aventara/mcp` beside `@aventara/nest`, pinned to the same version as `@aventara/core` (here, `1.0.0-rc.26`):
 
 ```bash
 npm install --save-exact @aventara/mcp@rc
@@ -43,7 +43,7 @@ Start the server. The log shows the endpoint next to the protocol's routes:
 If `mcp` is set and `@aventara/mcp` is not installed, the application refuses to start and gives the install command, pinned to the `@aventara/core` version you have:
 
 ```text
-AventaraModule: the configuration has `mcp`, and the package that serves it, @aventara/mcp, is not installed. Install it at @aventara/core's exact version (npm install --save-exact @aventara/mcp@1.0.0-rc.25), or remove `mcp` from the configuration.
+AventaraModule: the configuration has `mcp`, and the package that serves it, @aventara/mcp, is not installed. Install it at @aventara/core's exact version (npm install --save-exact @aventara/mcp@1.0.0-rc.26), or remove `mcp` from the configuration.
 ```
 
 The path follows the same rules as `api`, and it cannot be `api` itself or sit inside the protocol's `_` routes. See [Configuration](/docs/configuration#the-agent-layer-and-mcp).
@@ -164,9 +164,13 @@ Without `authorization`, the endpoint takes no token. To keep that safe it only 
 
 To serve agents over the network, add `authorization`. The endpoint then follows the MCP authorization spec as an OAuth 2.1 protected resource. Your authorization server (Auth0, Keycloak, Clerk, your own) issues the tokens; your `verify` checks them.
 
-> **Your `verify` must check the token's audience.** Aventara passes `verify` the bearer token and trusts what it returns. Check the signature, expiry and issuer, **and that the token's audience (`aud`) is this server's MCP resource URL** (the one in its protected-resource metadata). A token issued for another API that trusts the same authorization server must be refused. A future release will check the audience itself.
+Set `resource` to the endpoint's public address, as callers reach it (`https://api.example.com/mcp`). Aventara then refuses a token unless what `verify` returns has an `aud` naming that address, so a token your authorization server issued for another API (one that trusts the same server) does not open this endpoint. The answer is `401` with `error="invalid_token"`. `aud` may be one value or a list. The address must be written in its plain form: lowercase scheme and host, no default port, no trailing slash, the endpoint's own path, and no user name, query or fragment. A token's `aud` may differ from it in the case of its scheme and host, a default port or a trailing slash, and still match. The endpoint's OAuth metadata and its `401` answers also name this address, whatever host a request says it was sent to.
 
-`verify` takes the token and returns its claims, or `null` (or `undefined`) to refuse it; it may return a promise. With [jose](https://github.com/panva/jose), `jwtVerify` checks the signature, expiry, issuer and audience in one call:
+When your authorization server writes the audience as a name rather than a URL (Entra ID's `api://…`, a Keycloak client id), list it in `audiences`: more values an `aud` may hold instead of the address, compared exactly. `audiences` needs `resource`.
+
+> **Without `resource`, Aventara checks no audience.** It cannot check against the address a request names, because a caller chooses the host it sends. The endpoint prints one warning when it starts (`AV_MCP_RESOURCE_UNSET`), and your `verify` must check the audience itself. `resource` becomes required in 1.0.
+
+`verify` takes the token and returns its claims, or `null` (or `undefined`, `false`, `0`, `""`) to refuse it; it may return a promise. Its second argument is `{ resource }` when `resource` is set, and `{}` otherwise. With `resource`, what it returns must carry the token's `aud`: return the claims as they are, or add the right `aud` once you have checked the token. With [jose](https://github.com/panva/jose), `jwtVerify` checks the signature, expiry, issuer and audience in one call:
 
 ```ts
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -180,11 +184,12 @@ export const aventaraConfig = {
     path: "/mcp",
     authorization: {
       servers: [issuer],
+      resource: "https://api.example.com/mcp", // this endpoint's public address
       verify: async (token: string) => {
         try {
           const { payload } = await jwtVerify(token, jwks, {
             issuer,
-            audience: "https://api.example.com/mcp", // this endpoint's resource URL: required
+            audience: "https://api.example.com/mcp", // the same address
           });
           return payload;
         } catch (error) {
@@ -201,9 +206,9 @@ export const aventaraConfig = {
 
 With `authorization` set:
 
-- `GET /.well-known/oauth-protected-resource/mcp` returns the protected resource metadata: your endpoint's URL as `resource`, your `servers` as `authorization_servers`, and `bearer_methods_supported: ["header"]`. MCP clients read it to find where to sign in.
+- `GET /.well-known/oauth-protected-resource/mcp` returns the protected resource metadata: your endpoint's URL as `resource` (your `resource` option when set, otherwise built from the request), your `servers` as `authorization_servers`, and `bearer_methods_supported: ["header"]`. MCP clients read it to find where to sign in.
 - A request without a bearer token (no `Authorization` header, or another scheme such as `Basic`) gets `401` with `WWW-Authenticate: Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/mcp"`. As the OAuth bearer token spec asks, the header carries no error code here: there was no token to be wrong.
-- Every token goes to `verify`. If it returns `null` or `undefined`, or throws, the answer is `401` with `WWW-Authenticate: Bearer error="invalid_token", error_description="The access token is invalid", resource_metadata="..."`. A rejected token is not logged, so log inside `verify` if you want the reason, as the `catch` above does. A `verify` that throws is also reported to your [`diagnostics`](/docs/config-reference#diagnostics) sink, as a diagnostic of `kind: "mcp"` holding the thrown error, so a broken key set or an unreachable issuer shows up in your logs. Otherwise the request goes through.
+- Every token goes to `verify`. If it returns `null`, `undefined`, `false`, `0` or `""`, or throws, or, with `resource`, returns no matching `aud`, the answer is `401` with `WWW-Authenticate: Bearer error="invalid_token", error_description="The access token is invalid", resource_metadata="..."`. A rejected token is not logged, so log inside `verify` if you want the reason, as the `catch` above does. A `verify` that throws is also reported to your [`diagnostics`](/docs/config-reference#diagnostics) sink, as a diagnostic of `kind: "mcp"` holding the thrown error, so a broken key set or an unreachable issuer shows up in your logs. Otherwise the request goes through.
 - Whatever `verify` returned is available to your stages as `ctx.$state.mcp.claims`, next to whatever your [`state` option](/docs/nestjs-host) seeds.
 
 Declare the claims' type with the rest of your request state:
@@ -225,7 +230,7 @@ const canWrite: AvGuard = (ctx) =>
 
 With a [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine) configured, every tool call is checked as an agent request (`origin: "agent"`). `policy.principal` derives the principal from the same `$state`, so it can read `$state.mcp.claims`. The engine can narrow what an agent may do beyond what a client may.
 
-Behind a proxy or load balancer, the metadata's URLs are built from the request as your platform sees it. Set Express's `trust proxy` (`app.set("trust proxy", 1)`) or Fastify's `trustProxy` option, so they carry `https` and your public host name.
+Without `resource`, behind a proxy or load balancer, the metadata's URLs are built from the request as your platform sees it. Set Express's `trust proxy` (`app.set("trust proxy", 1)`) or Fastify's `trustProxy` option, so they carry `https` and your public host name.
 
 ## Connecting a client
 
