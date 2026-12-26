@@ -6,10 +6,10 @@
     "headline": "Your schema. Every layer connected.",
     "detail": "Keep your Prisma schema, client and migrations. Aventara turns your models and configuration into contracts, a typed HTTP API and a frontend client.",
     "accent": "iris",
-    "currentVersion": "1.0.0-rc.25",
+    "currentVersion": "1.0.0-rc.26",
     "versions": [
       {
-        "version": "1.0.0-rc.25",
+        "version": "1.0.0-rc.26",
         "source": {
           "kind": "local",
           "path": "aventara-docs-content",
@@ -85,6 +85,7 @@
           ["which-stage", "Which stage do I use?", "workflow"],
           ["limits-and-safety", "Limits & safety", "shield"],
           ["who-may-call-your-api", "Who may call your API", "shield"],
+          ["operation-observers", "Operation observers", "life"],
           ["request-ids-and-diagnostics", "Request IDs & diagnostics", "life"],
           ["policies", "Policies", "shield"],
           ["caching-reads", "Caching reads", "database"]

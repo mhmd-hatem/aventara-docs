@@ -266,6 +266,7 @@ Aventara does not count requests. Limit them per IP address and per signed-in us
 | A proxy or edge in front of the app | Your CDN's or gateway's rate-limiting rules (Cloudflare, Vercel Firewall, nginx `limit_req`, an API gateway). Nothing in the app changes, and it works for serverless deployments. |
 | NestJS, `app.use` | `express-rate-limit`, as [Rate limiting](/docs/limits-and-safety#rate-limiting) shows. Its default key is the IP address; a second limiter keyed on the user covers a user who spreads calls across addresses. |
 | Next.js, the route file wrapper | A counter in a shared store (Redis, your database), checked before `handler(request)`. Keep it out of memory: serverless functions do not share it. Answer `Response.json({ data: null, code: "A2015", cause: { message: "Too many requests." } }, { status: 429 })` so the client throws `AvConflictError` with code `A2015`. |
+| An [operation observer](/docs/operation-observers) | `admit` sees each client or agent operation after its principal is derived, before the policy and guards, and can refuse it with `A2015` and a `Retry-After`. It runs on NestJS and Next.js alike and counts per operation (each `/_all` entry and plan step), not per HTTP request. Keep the counter in a shared store when you run several instances. |
 
 A per-user limiter on NestJS, after the middleware that finds the user:
 

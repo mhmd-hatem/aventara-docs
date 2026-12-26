@@ -126,7 +126,7 @@ orderBy: { name: { sort: "asc", nulls: "last" } }               // nullable fiel
 
 ## Pagination
 
-`limit` and `offset` page through results (`offset = (page - 1) * limit`). The server caps `limit` at `maxListLimit` (250 by default; `A2009` when exceeded).
+`limit` and `offset` page through results (`offset = (page - 1) * limit`). `limit` is the page size: at most `maxListLimit` (250 by default; `A2009` when exceeded), and `maxListLimit` rows when you send none.
 
 For cursor pagination, give `cursor` and an explicit `orderBy` that includes a unique tie-breaker (a complete identifier). The cursor holds exactly the ordered fields, with the values of the row to start at. Aventara does not add a tie-breaker for you:
 
@@ -135,7 +135,7 @@ await avClient.User.find.many({ orderBy: [{ id: "asc" }], limit: 2, cursor: { id
 // [ { id: 1 }, { id: 2 } ]   the cursor row itself is included
 ```
 
-Nested to-many pagination is applied per parent row. More in [Filtering, sorting and paging](/docs/filtering-sorting-paging#paging).
+Nested to-many pagination is applied per parent row, and a to-many relation without a `limit` reads a page of `maxListLimit` rows for each parent. More in [Filtering, sorting and paging](/docs/filtering-sorting-paging#paging).
 
 ## Counting
 

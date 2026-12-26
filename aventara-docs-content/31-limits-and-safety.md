@@ -15,7 +15,7 @@ An API that accepts a query language needs ceilings, or one request can ask for 
 |---|---|---|---|
 | `maxRequestBytes` | `1048576` (1 MiB) | The decoded size of a request body. | `413` `A2010` |
 | `maxNestingDepth` | `12` | Levels of nested relations in a `select`/`include`. | `422` `A2009` / `V1013` |
-| `maxListLimit` | `250` | The `limit` of a list or of a nested relation. | `422` `A2009` / `V1014` |
+| `maxListLimit` | `250` | The largest `limit` of a list or of a nested to-many relation, and the page size when a read sends none. | `422` `A2009` / `V1014` |
 | `maxBooleanNodes` | `50` | Nodes in a `where` tree (`AND`/`OR`/`NOT` and conditions). | `422` `A2009` / `V1015` |
 | `maxTransactionOperations` | `20` | Steps in one transaction plan, every step counted: reads and `$sql` steps as well as writes. `POST /_all` is not a transaction and is bound by `maxAll` instead. | `422` `A2009` / `V1014` |
 | `maxTransactionWrites` | `20` | Write steps in one transaction plan: each `create`, `update`, `upsert` and `delete` step, and each `$sql` step (a statement cannot be classed as a read, so it counts as a write). Reads are not counted. It defaults to `20` on its own, whatever `maxTransactionOperations` is set to: raising only the step limit still caps a plan at 20 writes, so raise both. It counts steps, not rows: a `create` step with nested `$create`s is one write. | `422` `A2009` / `V1014` |
@@ -102,21 +102,13 @@ Server code is different: `framework.serverClient.all` and Next's `avClient.all`
 
 ## Database limits
 
-The limits above are Aventara's. Your database has its own, and the one a read can meet is how many query parameters one query may carry. Prisma 7 reads a to-many relation that has an `orderBy` with one parameter per parent row, in one query, at every level of the read. Without an `orderBy` it splits the parents into several queries itself, so an unordered relation does not meet the limit.
+The limits above are Aventara's. Your database has its own, and the one a read can meet is how many query parameters one query may carry: 999 on SQLite, 32,766 on PostgreSQL. Since every to-many relation a read selects is paged, Prisma 7 reads it with one parameter per parent row, at every level of the read. The count is per level, over the whole read: the second level's parents are the rows of every first-level page. With the default page of 250, a second level reaches SQLite's limit already: 4 rows with 250 related rows each, each with a relation of its own.
 
-Measured on Prisma 7.10.1 with `@prisma/adapter-better-sqlite3` and `@prisma/adapter-pg` (PostgreSQL 18), one `find.many` of products with an ordered `optionGroups` relation, and an ordered `choices` relation inside it:
+The Prisma 7 adapter handles this for reads. When Prisma refuses a read for this reason, the adapter reads it again with the parent rows in chunks under the limit, each parent's page in Prisma's order. A read that fits in one statement is sent as before. The chunks are separate statements, as Prisma's own relation loading is: on PostgreSQL each sees what was committed before it ran, so a parent's page can include rows committed after the first statement, and a parent deleted in between reads with no related rows. Read in a [transaction](/docs/transactions) where the pages must agree.
 
-| Database | Parameters in one query | Ordered to-many: parent rows read | Ordered to-many: refused from | Unordered to-many |
-|---|---|---|---|---|
-| SQLite | 999 | 997 | 998 | read at 50,000 products, and at 20,000 option groups |
-| PostgreSQL | 32,767 | 32,765 | 32,766 | read at 70,000 at either level |
+A write is not read again: a write whose returned selection is past the limit answers `A2009` / `V1022`. Select less in the write, and read the rest afterwards.
 
-The count is per level, over the whole read:
-
-- **First level** (`optionGroups`): its parents are the products the read returns.
-- **Second level** (`choices`): its parents are the option groups of every product the read returns. One product with 998 option groups is refused on SQLite as surely as 998 products with one each.
-
-A filter can meet the same limit: on SQLite, `where: { id: { in: [...] } }` with 998 or more values in a read that has an `orderBy`, a `limit` or an `offset` (any one of them; with none, and with only the `in` condition, Prisma splits the list itself), `notIn` with 5,000 values, a `find.count` with 5,000 `in` values, or a `where` of 1,200 `OR` branches (past the default `maxBooleanNodes` of 50, so only where you raised it).
+A filter can meet the same limit: on SQLite, `where: { id: { in: [...] } }` with 998 or more values in a `find.many` (Prisma splits such a list itself only in a read with no `orderBy`, `limit` or `offset`, and every `find.many` now carries a `limit`, its page size), `notIn` with 5,000 values, a `find.count` with 5,000 `in` values, or a `where` of 1,200 `OR` branches (past the default `maxBooleanNodes` of 50, so only where you raised it).
 
 Prisma refuses the call before it reaches the database, so nothing is read or written. Aventara answers it as a limit, `422` `A2009`, with one `V1022` issue ("Database limit exceeded.") at the arguments:
 
@@ -124,11 +116,11 @@ Prisma refuses the call before it reaches the database, so nothing is read or wr
 {"data":null,"code":"A2009","cause":{"message":"The call needs more query parameters than the database takes in one query.","issues":[{"path":["arguments"],"code":"V1022","message":"The database refused this call: it needs more query parameters than the database takes in one query, as a nested to-many read under too many parent rows, or a filter with too many values, does. Page the outer read, or split the filter."}]}}
 ```
 
-No Aventara limit changes the database's. Page the outer read so that every level stays under it, or split the filter's list into several calls.
+No Aventara limit changes the database's. Split the filter's list into several calls, or page the read.
 
 ### Reading a large set: pages in one `/_all`
 
-To read more parent rows than one query can carry, count them first, then read them in pages and send every page together. The pages go out as one [Operation Set](/docs/operation-sets) (`POST /_all`), and you merge them in order:
+To read more rows than one page, count them first, then read them in pages and send every page together. The pages go out as one [Operation Set](/docs/operation-sets) (`POST /_all`), and you merge them in order:
 
 ```ts
 import avClient from "./api/AvClient";
@@ -163,7 +155,7 @@ What this gives you, and what it does not:
 - **Offset paging, not cursor paging.** A cursor page starts at a row of the page before it, so it cannot be sent before that page has answered. Offsets can all be sent at once.
 - **Not one snapshot.** `/_all` is not a transaction: a row created, deleted or moved while the pages run can be missed or read twice. When the pages must agree with each other, read them in a [transaction](/docs/transactions) (bounded by `maxTransactionOperations`), or accept the drift.
 - **Bounded by your limits.** `limit` is at most `maxListLimit` (250 by default). One `/_all` carries at most `maxAll` calls (10 by default); the generated client splits a larger group into several requests by itself, and the server runs at most `maxAllConcurrency` (4 by default) of one request's calls at once.
-- **Every level must fit on its own page.** A page of 250 users stays under the limit at the first level, but the second level counts the posts of all 250 users: on SQLite, 250 users with 4 ordered posts each is 1,000 parents for anything ordered under `posts`. Make the page smaller when a deeper level is large.
+- **A relation pages too.** Each user's `posts` here is one page of at most `maxListLimit` posts. A user with more needs its own reads of `Post` (or the relation's own `offset` or `cursor`).
 
 ## What is refused by default
 
@@ -212,7 +204,7 @@ Raw database errors, SQL, connection strings and stack traces are never put in `
 
 ## Rate limiting
 
-The limits above bound one request. How many requests a caller may make is a different question, and Aventara does not answer it for you: add a rate limiter at the platform level, or in front of the server (a proxy, an API gateway).
+The limits above bound one request. How many requests a caller may make is a different question, and Aventara does not count requests for you: add a rate limiter at the platform level, or in front of the server (a proxy, an API gateway), or write one as an [operation observer](/docs/operation-observers), whose `admit` can refuse an operation with `A2015` and a `Retry-After` before the policy and guards run.
 
 `@nestjs/throttler` does not protect Aventara's routes. It is a Nest guard, and no Nest guard, interceptor or pipe runs on Aventara's protocol routes (they are registered on the HTTP platform directly; see [NestJS host](/docs/nestjs-host#what-runs-on-aventara-routes)). Verified: with `ThrottlerGuard` installed as a global guard and a limit of 2, a Nest controller route answered `200 200 429 429 429` and Aventara's `GET /api/_contract` answered `200` five times in a row.
 

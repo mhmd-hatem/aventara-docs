@@ -38,7 +38,7 @@ async function loadPage(page: number, search = "") {
 }
 ```
 
-The server caps `limit` at `maxListLimit` (250 by default; `A2009` when exceeded).
+`limit` is at most `maxListLimit` (250 by default; `A2009` when exceeded), and a call without one reads a page of `maxListLimit` rows.
 
 ### Load more (cursor)
 
