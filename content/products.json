@@ -86,6 +86,7 @@
           ["limits-and-safety", "Limits & safety", "shield"],
           ["who-may-call-your-api", "Who may call your API", "shield"],
           ["operation-observers", "Operation observers", "life"],
+          ["extensions", "Extensions", "shield"],
           ["request-ids-and-diagnostics", "Request IDs & diagnostics", "life"],
           ["policies", "Policies", "shield"],
           ["caching-reads", "Caching reads", "database"]

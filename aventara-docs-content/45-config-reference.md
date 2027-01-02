@@ -22,7 +22,8 @@ The object has a root, two overlays, `application` (your server-side code) and `
 | `adapter` | yes | no | no | no | Required by `createFramework`. |
 | `prebuilt` | yes | no | no | no | Root only; optional. Contracts compiled ahead of time. |
 | `policy` | yes | no | no | no | Root only; optional. In an overlay it is `CONFIG_UNKNOWN_PROPERTY`. |
-| `access` | yes | no | no | no | Root only; optional. Not together with `policy`, nor with the host's `state` option. |
+| `extensions` | yes | no | no | no | Root only; optional. `{ access?, ward?, realtime? }`; `extensions.access` not together with `policy`, nor with the host's `state` option. |
+| `cachePartition` | yes | no | no | no | Root only; optional. |
 | `diagnostics` | yes | no | no | no | Root only. |
 | `misuse` | yes | no | no | no | Root only; optional. |
 | `observers` | yes | no | no | no | Root only; optional. |
@@ -273,32 +274,6 @@ const framework = await createFramework({
 
 A refusal answers `403` `A4002` ([Error codes](/docs/error-codes#a4002)).
 
-### `access`
-
-**Moved in 1.0.0-rc.27 to [`extensions.access`](#extensions).** A root `access` key is refused at startup (`CONFIG_MOVED_PROPERTY`, naming the new place). The provider itself is unchanged; what follows describes it.
-
-| | |
-|---|---|
-| Type | `AvAccessProvider`: `{ policy: AvPolicyEngine; state(input: { headers, request? }): AvState & { me }; client? }` |
-| Default | none |
-| Layer | root only |
-
-The policy engine and the request state from one object. Aventara Access provides one, and you can write your own. `policy` is the engine, as `policy.engine` takes it. `state` is called once per request by the host and seeds `ctx.$state`; its `me` is the principal the engine is asked about (`null` for an anonymous caller). See [An access provider](/docs/authentication-and-guards#an-access-provider-sign-in-and-policy-from-one-object).
-
-```text
-createFramework({ ...aventaraConfig, adapter, access: memberAccess })
-```
-
-It replaces two other keys, and is refused beside either:
-
-| Beside `access` | What happens |
-|---|---|
-| `policy` | `CONFIG_INVALID_VALUE` at `policy`: "policy cannot be configured with access: access.policy is the policy engine, and ctx.$state.me the principal; remove policy" |
-| `AventaraModule`'s `state` option (NestJS) | a type error when the configuration's type shows `access`; at startup, "AventaraModule: the Framework is built with `access`, whose `state` seeds each request's state; remove the module's `state` option." |
-| `Aventara()`'s `state` (Next.js) | a type error; when `Aventara()` is called, "Aventara: the options carry both `access` and `state`; `access` seeds each request's state, so remove `state`." |
-
-`access` that is not `{ policy, state }` is `CONFIG_INVALID_VALUE` (`access.state must be a function`, `access.policy is required`). Server code that calls the framework directly passes the state itself: `{ state: await access.state({ headers }) }`. The `@aventara/core` README has a hand-written provider ([An access provider](https://www.npmjs.com/package/@aventara/core#an-access-provider)).
-
 ### `extensions`
 
 | | |
@@ -307,7 +282,35 @@ It replaces two other keys, and is refused beside either:
 | Default | none |
 | Layer | root only |
 
-Aventara's own products, each in its fixed slot (1.0.0-rc.27): the access provider (`AvAccessProvider`, above), an admission provider such as Aventara Ward (`AvAdmissionProvider`) and a realtime provider such as Aventara Realtime (`AvRealtimeProvider`). Each slot is read once, when the framework is constructed. The host starts each slot (its `bind`) before it serves, writes out what it holds after a request (`flush`, on Next.js) and stops it on shutdown (`close`); `flush` and `close` take the framework as an optional argument. A failure in a slot's lifecycle is reported to `diagnostics` as an `AvExtensionDiagnostic` (`kind: "extension"`, with the slot and the phase), which names no request. This section grows with the extensions documentation.
+Aventara's own products, each in its fixed slot (1.0.0-rc.27): an access provider such as Aventara Access (`AvAccessProvider`, below), an admission provider such as Aventara Ward (`AvAdmissionProvider`) and a realtime provider such as Aventara Realtime (`AvRealtimeProvider`). The object is closed: any other key is `CONFIG_UNKNOWN_PROPERTY` (`extensions.<key>: extensions holds access, ward and realtime only`), and `extensions` that is not a plain object is `CONFIG_INVALID_TYPE`. `extensions: {}` changes nothing. Each slot is matched by its shape and read once, when the framework is constructed.
+
+The host starts each slot (its `bind`) before it serves, writes out what it holds (`flush`) and stops it on shutdown (`close`). `flush` and `close` take the framework as an optional argument. A failure in that lifecycle goes to `diagnostics` as an `AvExtensionDiagnostic` (`kind: "extension"`), which names the slot and the phase, not a request. The order the slots run in, the lifecycle on each host and the startup refusals: [Extensions](/docs/extensions).
+
+### `extensions.access`
+
+**Moved in 1.0.0-rc.27 from the root `access` key.** A root `access` is refused at startup: `CONFIG_MOVED_PROPERTY`, "access moved in 1.0.0-rc.27: use extensions.access" ([Upgrading](/docs/upgrading#from-100-rc26-to-100-rc27)).
+
+| | |
+|---|---|
+| Type | `AvAccessProvider`: `{ policy: AvPolicyEngine; state(input: { headers, request?, readOnly? }): AvState & { me }; client?; bind?; flush?; close?; cacheIdentityOf?; sessionCookieNames? }` |
+| Default | none |
+| Layer | root only, inside `extensions` |
+
+The policy engine and the request state from one object. Aventara Access provides one, and you can write your own. `policy` is the engine, as `policy.engine` takes it. `state` is called once per request by the host and seeds `ctx.$state`; its `me` is the principal the engine is asked about (`null` for an anonymous caller). See [An access provider](/docs/authentication-and-guards#an-access-provider-sign-in-and-policy-from-one-object).
+
+```text
+createFramework({ ...aventaraConfig, adapter, extensions: { access: memberAccess } })
+```
+
+It replaces two other keys, and is refused beside either:
+
+| Beside `extensions.access` | What happens |
+|---|---|
+| `policy` | `CONFIG_INVALID_VALUE` at `policy`: "policy cannot be configured with extensions.access: extensions.access.policy is the policy engine, and ctx.$state.me the principal; remove policy" |
+| `AventaraModule`'s `state` option (NestJS) | a type error when the configuration's type shows `extensions.access`; at startup, "AventaraModule: the Framework is built with `extensions.access`, whose `state` seeds each request's state; remove the module's `state` option." |
+| `Aventara()`'s `state` (Next.js) | a type error; when `Aventara()` is called, "Aventara: the options carry both `extensions.access` and `state`; `extensions.access` seeds each request's state, so remove `state`." |
+
+A provider that is not `{ policy, state }` is `CONFIG_INVALID_VALUE` (`extensions.access.state must be a function`, `extensions.access.policy is required`); a present `bind`, `flush` or `close` must be a function. Server code that calls the framework directly passes the state itself: `{ state: await access.state({ headers }) }`. The `@aventara/core` README has a hand-written provider ([An access provider](https://www.npmjs.com/package/@aventara/core#an-access-provider)).
 
 ### `cachePartition`
 

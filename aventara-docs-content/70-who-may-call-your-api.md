@@ -38,7 +38,7 @@ The check has to run before Aventara answers. Each host has one place for it tha
 | Sees the headers, to set who the caller is | the `state` option of `AventaraModule` | the `state` option of `Aventara()` |
 | Not affected | calls through `framework.application` and `framework.client` in your own code | `avClient` and `avApp` in Server Components and Server Actions (they run in process, not over HTTP) |
 
-With `access` configured, the host's `state` option is refused (Access's own `state` reads the request), so put the check in `app.use` or the route file.
+With `extensions.access` configured, the host's `state` option is refused (Access's own `state` reads the request), so put the check in `app.use` or the route file.
 
 ## 1. Browsers only
 

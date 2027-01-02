@@ -33,16 +33,75 @@ Aventara `1.0.0-rc.26` is the twenty-fourth published release candidate (`1.0.0-
 
 ## From 1.0.0-rc.26 to 1.0.0-rc.27
 
-*Unreleased; this section grows with the release.* It covers the error order and the cache partition so far.
+*Unreleased.* One change needs an edit for every app with an access provider: it moves from the root `access` key to `extensions.access`. Everything else needs nothing unless you use what it names.
 
-- **The error order (every route derives the caller first).** A request that is both invalid and made by a caller whose `principal` throws or rejects now answers `A3000`, where it answered `A2004` before. A slow `principal` is awaited before validation, and each request the validation refuses pays one derivation it skipped before (measured: about 0 µs for a cheap `principal`). Successful requests cost the same. An observer that counts refusals per principal now also sees these `A2004` refusals with their principal.
-- **`cachePartition` is new, and inert.** Nothing changes until you configure it ([Configuration reference](/docs/config-reference#cachepartition)), and even then nothing changes for your clients until they are generated with `cacheFirst` (1.0.0-rc.28). If you configure it:
-  - give it a secret of at least 32 characters from the environment; the server refuses to start without it ([Troubleshooting](/docs/troubleshooting#a3000-cachepartitionsecret-when-the-server-starts)), while `aventara-build` and `next build` never read it;
-  - on Next.js, keep `await ready()` in `instrumentation.ts`: it is required with `cachePartition` ([Next.js host](/docs/nextjs-host#startup-instrumentationts));
-  - in every handler of yours that ends a session, set the tombstone, never delete the cookie ([Authentication and guards](/docs/authentication-and-guards#signing-out-with-a-cache-partition));
-  - Aventara Access users: wait for the Access release that ships `cacheIdentityOf`. With an access provider and no root `identify`, the provider must bring it, and an older Access is refused at startup.
-- **`AvDiagnostic["code"]` can be `undefined`.** A `cache-partition` diagnostic reports an answered request and carries no code. A diagnostics sink that reads `diagnostic.code` narrows on `diagnostic.kind` first; `aventara init` and `aventara new` write sinks that do.
-- **NestJS keeps your cookies on protocol routes.** The partition cookie is written beside the cookies your middleware set, one line each ([NestJS host](/docs/nestjs-host#your-cookies-beside-the-cache-partitions)).
+### 1. Install the new versions, in one go
+
+Upgrade every `@aventara/*` package the project has to the same version at once: `aventara-build` refuses to run with an `@aventara/core` of another version.
+
+```bash
+npm install --save-exact @aventara/core@1.0.0-rc.27 @aventara/nest@1.0.0-rc.27 @aventara/prisma7-adapter@1.0.0-rc.27 @aventara/build@1.0.0-rc.27
+# add @aventara/mcp@1.0.0-rc.27 and @aventara/testing@1.0.0-rc.27 to the command if you use them
+```
+
+With pnpm, `@aventara/build` needs a second command with the dev flag, so it stays in `devDependencies`. Add `--ignore-scripts` to both commands, then run the install scripts they skipped and the generate step once:
+
+```bash
+# pnpm (in a workspace, add --filter <your server package> after pnpm)
+pnpm add --ignore-scripts --save-exact @aventara/core@1.0.0-rc.27 @aventara/nest@1.0.0-rc.27 @aventara/prisma7-adapter@1.0.0-rc.27
+pnpm add --ignore-scripts --save-dev --save-exact @aventara/build@1.0.0-rc.27
+pnpm rebuild --pending
+pnpm run aventara:prepare
+```
+
+In a Next.js app, `@aventara/next` takes the place of `@aventara/nest`. Then, in each frontend, move `@aventara/client` to the same version:
+
+```bash
+npm install --save-dev --save-exact @aventara/client@1.0.0-rc.27
+# pnpm (in a workspace, add --filter <your frontend package> after pnpm)
+pnpm add --save-dev --save-exact @aventara/client@1.0.0-rc.27
+```
+
+Next, run the generate step once: on the server `npm run aventara:prepare` (pnpm users ran it above), and in each frontend `npm run avclient:generate`. Last, refresh both agent skills: `npx @aventara/cli@1.0.0-rc.27 skill` on the server, and `npx avclient skill` in each frontend.
+
+### 2. Move `access` to `extensions.access`
+
+The access provider (Aventara Access, or one you wrote) moved into the new `extensions` key, beside the slots for Aventara Ward and Aventara Realtime ([Extensions](/docs/extensions)). The provider itself is unchanged. Only where it goes changes:
+
+```text
+// 1.0.0-rc.26
+createFramework({ ...aventaraConfig, adapter, access: createAccess(/* … */) })
+
+// 1.0.0-rc.27
+createFramework({ ...aventaraConfig, adapter, extensions: { access: createAccess(/* … */) } })
+```
+
+The same holds for `Aventara({ ... })` on Next.js and `AventaraModule.forRoot({ config })` on NestJS, and in `src/aventara.config.ts` if the provider is there for [build-time Contracts](/docs/deploying#build-time-contracts).
+
+- **No alias.** A root `access` is a type error, and refused at startup: `CONFIG_MOVED_PROPERTY` at `access`, "access moved in 1.0.0-rc.27: use extensions.access".
+- **No Contract changes.** The ClientContract's `access` section and its hash stay as they were, so clients need not be regenerated for the move, and the prebuilt file is current once it is rebuilt with the new version.
+- **Messages name the new path.** Diagnostics about the provider say `extensions.access.state`, `extensions.access.client.url`, …, and the hosts' refusal of a `state` option beside it names `extensions.access`. Update tests that match on those messages.
+- **NestJS: close your database in `onApplicationShutdown`.** The module now writes out what the slots hold on shutdown, after `onModuleDestroy`. A `PrismaService` that disconnects in `onModuleDestroy` closes the database first. The scaffold's now disconnects in `onApplicationShutdown`; move yours the same way, and keep `app.enableShutdownHooks()` in `main.ts` ([NestJS host](/docs/nestjs-host#shutdown)).
+- **Next.js: call `await ready()` in `instrumentation.ts`.** It starts the slots before the first request ([Next.js host](/docs/nextjs-host#startup-instrumentationts)).
+
+### 3. What changed
+
+| Change | What to do |
+| --- | --- |
+| **`extensions`**, a new root key: `access`, `ward` and `realtime` slots, each with an optional `bind`, `flush` and `close` the host calls. `flush` and `close` take the framework as an optional argument. | See [Extensions](/docs/extensions). A provider you wrote handles `flush()` and `close()` called without the framework by flushing or closing everything it holds. |
+| **`AvDiagnostic` gains two arms.** `AvExtensionDiagnostic` (`kind: "extension"`) reports a slot's failed start, flush or close; it names no request, so it has no `origin`. `AvCachePartitionDiagnostic` (`kind: "cache-partition"`) carries no `code`, so `AvDiagnostic["code"]` can be `undefined`. | In a diagnostics sink, rule out `"extension"` before reading `origin`, and narrow on `kind` before reading `code`. An exhaustive `switch` over `kind` needs both cases. `aventara init` and `aventara new` write sinks that do. |
+| **The error order.** Every route derives the caller before it validates the request. A request that is both invalid and made by a caller whose `principal` throws or rejects now answers `A3000`, where it answered `A2004` before. A slow `principal` is awaited before validation, and each request the validation refuses pays one derivation it skipped before. Successful requests cost the same. An observer that counts refusals per principal now also sees these `A2004` refusals with their principal. | Nothing, unless a test expects `A2004` from such a request. |
+| **`cachePartition`**, a new root key, inert until clients generated with `cacheFirst` (1.0.0-rc.28) read it ([Configuration reference](/docs/config-reference#cachepartition)). | Nothing until you configure it. Then: a secret of at least 32 characters from the environment (the server refuses to start without it; [Troubleshooting](/docs/troubleshooting#a3000-cachepartitionsecret-when-the-server-starts)); `await ready()` in `instrumentation.ts` on Next.js; the tombstone, never a deleted cookie, in every handler that ends a session ([Authentication and guards](/docs/authentication-and-guards#signing-out-with-a-cache-partition)). With Aventara Access and no root `identify`, wait for the Access release that ships `cacheIdentityOf`: an older Access is refused at startup. |
+| **NestJS keeps your cookies on protocol routes.** The partition cookie is written beside the cookies your middleware set, one line each ([NestJS host](/docs/nestjs-host#your-cookies-beside-the-cache-partitions)). A server-side `$access` call joins a cookie list with `"; "`. | Nothing. On Fastify, a cookie a plugin writes in its `onSend` hook is still not written on protocol routes. |
+| **Next.js under `next build`.** A prerendered page's `avClient` call on a framework with `extensions.access` or `extensions.ward` is refused before the framework or its adapter is built, with a sentence saying to make the page dynamic. A universal call met while pages prerender says so. | Make such a page dynamic. |
+| **Next.js: an `avClient` call whose state fails** with neither a refusal nor an `AvError` rejects with the `AvError` of `A3000` (the error is reported to `diagnostics`), as a route answers it. Next's `redirect()`, `notFound()`, `unauthorized()` and `forbidden()` still pass through. | Nothing, unless your code catches that error by its own type. |
+| **Next.js: two `Aventara()` instances** each register their `@/aventara/universal` path on `ready()`, keyed by `api`. A second instance whose access provider declares verbs too is refused at its `ready()`. | Declare verbs on one instance. |
+| **Field checks.** A field's `regex` and named formats run only when the value breaks no bound, and a list's `minItems` and `maxItems` are judged first. A value that breaks a bound and a pattern is refused with the bound's issues only; a list over its `maxItems` with that one issue. | Regenerate the frontend client. Pair every `regex` with a tight `maxLength`. |
+| **`framework.transaction(operations, options)` no longer takes `live`** in its type (it was ignored). | Remove `live` from transaction options. |
+| **A policy engine's `can` is told a live re-run**: `within: { kind: "live", subscription }`, and `audit: true` with `live: { subscription, audit: true }`. A `POST /_access/can` body that names `within` is refused (`A2004`). | Nothing. `within` is for recording; the engine answers as it would without it. |
+| **The ClientContract gains a `realtime` section** with `extensions.realtime`, and a generated client then carries `AvLive` for live reads and rooms. | Nothing without `extensions.realtime`: the ClientContract, its hash and the generated client are unchanged. |
+| **`aventara new` and `aventara init`** write `app.enableShutdownHooks()` into `main.ts`, and the scaffold's `PrismaService` disconnects in `onApplicationShutdown`. | In an existing project, make the same two edits (above). |
+| **Prisma 7 adapter.** On Vercel, where `@prisma/client/package.json` is not shipped, the Prisma major is read from the client instance, so the startup check runs instead of warning `AVENTARA_PRISMA_VERSION_UNCHECKED`. A `--client` directory that no generator writes to is named first in the existence-gate error. | Nothing. |
 
 ## From 1.0.0-rc.25 to 1.0.0-rc.26
 

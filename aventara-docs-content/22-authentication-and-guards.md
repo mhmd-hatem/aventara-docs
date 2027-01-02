@@ -137,7 +137,7 @@ A guard receives a `ctx` ([The pipeline context](/docs/pipeline-context)):
 
 ## An access provider: sign-in and policy from one object
 
-A guard decides whether a request may run. When you also want rows and fields checked per caller, use a [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine). The framework's `access` option takes both halves of that from one object, an `AvAccessProvider` exported from `@aventara/core`:
+A guard decides whether a request may run. When you also want rows and fields checked per caller, use a [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine). The framework's `extensions.access` slot takes both halves of that from one object, an `AvAccessProvider` exported from `@aventara/core` ([Extensions](/docs/extensions)):
 
 | Member | What it does |
 |---|---|
@@ -145,10 +145,10 @@ A guard decides whether a request may run. When you also want rows and fields ch
 | `policy` | The policy engine, which checks every client and agent request against `me`. |
 
 ```text
-createFramework({ ...aventaraConfig, adapter, access: memberAccess })   // instead of policy, and of the host's state option
+createFramework({ ...aventaraConfig, adapter, extensions: { access: memberAccess } })   // instead of policy, and of the host's state option
 ```
 
-The host calls `state` once per request, so neither a guard nor the host's own `state` option has to read the headers. Guards still run, after the policy's admission, and read `ctx.$state.me`. When `state` rejects with an authentication library's refusal, an error whose `status` or `statusCode` is 401, 403, 409 or 429, the request answers `401` `A4000`, `403` `A4001`, `409` `A2013` or `429` `A2015` with Aventara's own message ([Error codes](/docs/error-codes#a4000)). With `access`, leave out `policy` and the host's `state` option: either one beside it is refused (at startup on NestJS, when `Aventara()` is called on Next.js), and is a type error. [An access provider](https://www.npmjs.com/package/@aventara/core#an-access-provider) in the `@aventara/core` README has a complete hand-written provider (a till with PIN sign-in) and the rules.
+The host calls `state` once per request, so neither a guard nor the host's own `state` option has to read the headers. Guards still run, after the policy's admission, and read `ctx.$state.me`. When `state` rejects with an authentication library's refusal, an error whose `status` or `statusCode` is 401, 403, 409 or 429, the request answers `401` `A4000`, `403` `A4001`, `409` `A2013` or `429` `A2015` with Aventara's own message ([Error codes](/docs/error-codes#a4000)). With `extensions.access`, leave out `policy` and the host's `state` option: either one beside it is refused (at startup on NestJS, when `Aventara()` is called on Next.js), and is a type error. [An access provider](https://www.npmjs.com/package/@aventara/core#an-access-provider) in the `@aventara/core` README has a complete hand-written provider (a till with PIN sign-in) and the rules.
 
 ## Signing out with a cache partition
 

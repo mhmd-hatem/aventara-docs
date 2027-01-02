@@ -134,9 +134,14 @@ const logger = new Logger('Aventara');
 // inside aventaraConfig, beside `exposed`:
 diagnostics: (diagnostic: AvDiagnostic) => {
   const { error } = diagnostic;
+  // A cache-partition diagnostic reports an answered request: it has no code.
+  const what =
+    diagnostic.kind === 'cache-partition'
+      ? `cache partition: ${diagnostic.reason}`
+      : diagnostic.code;
   logger.error(
-    `${diagnostic.code} (request ${diagnostic.requestId}): raw error`,
-    error instanceof Error ? error.stack : String(error),
+    `${what} (request ${diagnostic.requestId}): raw error`,
+    (error instanceof Error && error.stack) || String(error),
   );
 },
 ```
@@ -155,10 +160,10 @@ The line carries the code, the operation (`Resource.family.variant`, or `a trans
 
 | Member | Meaning |
 |---|---|
-| `kind` | `"operation"`, `"transaction"` (a plan-level failure) or `"mcp"` (a failure in the MCP endpoint itself, such as a `verify` that throws). |
+| `kind` | `"operation"`, `"transaction"` (a plan-level failure), `"mcp"` (a failure in the MCP endpoint itself, such as a `verify` that throws), `"extension"` (a slot of [`extensions`](/docs/extensions#diagnostics) that failed to start, flush or close, outside any request) or `"cache-partition"` (an answer whose [cache partition](/docs/config-reference#cachepartition) could not be named). |
 | `error` | The raw error, exactly as thrown. Server-side only: it is never projected onto the wire. |
-| `code` | The code the caller received (`A3000`, `A3001`, ...). |
-| `origin` | `"application"` (your own server code), `"client"` (a remote request) or `"agent"` (an AI agent over [MCP](/docs/mcp)). |
+| `code` | The code the caller received (`A3000`, `A3001`, ...). Absent on a `"cache-partition"` diagnostic, whose request did not fail: narrow on `kind` before reading it. |
+| `origin` | `"application"` (your own server code), `"client"` (a remote request) or `"agent"` (an AI agent over [MCP](/docs/mcp)). Not on an `"extension"` diagnostic, which names no request: rule that kind out before reading it. An `"extension"` diagnostic names `slot` (`"access"`, `"ward"` or `"realtime"`) and `phase` (`"bind"`, `"flush"`, `"close"` or `"quiesce"`) instead. |
 | `requestId` | The request's correlation id. |
 | `resource`, `family`, `variant` | The operation (`kind: "operation"` only). |
 | `operation` | For a transaction step, its zero-based index. |
