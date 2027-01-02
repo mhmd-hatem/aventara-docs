@@ -498,7 +498,7 @@ Next.js evaluates `src/aventara/server.ts` more than once in one server process:
 Make the providers once per server process, on `globalThis`, as `src/prisma.ts` keeps its client. Next.js evaluates a module once for `instrumentation.ts` and again for the routes and pages, so providers made at a module's top level exist once per copy. The framework is shared (above), but code that reaches a provider itself, such as the SIGTERM listener below, would reach a copy the framework never bound.
 
 ```ts
-// src/aventara/extensions.ts (createAccess and createRealtime stand for your products' own factories)
+// src/aventara/extensions.ts (createAccess from "@aventara/access/auth", createRealtime from "@aventara/realtime")
 import "server-only";
 
 function createExtensions() {
@@ -534,7 +534,7 @@ export async function register() {
 }
 ```
 
-Realtime ends its streams with a `reconnect` frame, so Next's close can drain. The Access flush writes out what no request's `after()` covers, and it races Next's exit. Vercel ends streams at the function's maximum duration and needs no listener. `flush` and `close` take the framework as an optional argument, so calling them without one, as here, is typed: a provider flushes or closes everything it holds.
+Realtime ends its streams with a `reconnect` frame, so Next's close can drain. The Access flush writes out what no request's `after()` covers, and it races Next's exit. Access 1.0.0-rc.12 has no `flush` yet, so with it that call does nothing, and its type has no `flush` member: leave the call out until Access ships one. Vercel ends streams at the function's maximum duration and needs no listener. `flush` and `close` take the framework as an optional argument, so calling them without one, as here, is typed: a provider flushes or closes everything it holds.
 
 ## MCP
 

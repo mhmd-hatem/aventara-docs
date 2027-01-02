@@ -16,14 +16,22 @@ Aventara's own products plug into the framework through one root key, `extension
 | `realtime` | a realtime provider (`AvRealtimeProvider`), such as Aventara Realtime | an `observer` told every commit (`committed`), and the ClientContract's `realtime` section (`client`) |
 
 ```text
+import { access } from "./access"; // export const access = createAccess({ … }), from "@aventara/access/auth"
+import { createWard } from "@aventara/ward";
+import { createRealtime } from "@aventara/realtime";
+
 createFramework({
   ...aventaraConfig,
   adapter,
-  extensions: { access: createAccess(/* … */), ward: createWard(/* … */), realtime: createRealtime(/* … */) },
+  extensions: { access, ward: createWard({ … }), realtime: createRealtime({ … }) },
 })
 ```
 
-`createAccess`, `createWard` and `createRealtime` stand for each product's own factory; see each product's documentation for its options. Every slot is optional and independent, and `extensions: {}` changes nothing.
+Every slot is optional and independent, and `extensions: {}` changes nothing. Each product's README has its options.
+
+- **Access.** The value is the instance `createAccess({ betterAuth, policies, … })` returns (`@aventara/access/auth`), usually exported from `src/access.ts`. With Access as a plugin of a Better Auth you build yourself (`@aventara/access/better-auth`), it is `accessOf(auth)`. `createAccessEngine` (`@aventara/access`) is the policy engine alone, not a provider: it goes in `policy: { engine }`, never in the slot. Access 1.0.0-rc.12 is not yet a full slot provider: it has no `bind`, `flush` or `close`, so its slot does nothing when the host starts, flushes or stops, and it has no `cacheIdentityOf`. Its README still shows the root `access` key; put the same value in `extensions.access`.
+- **Ward.** `createWard({ … })` from `@aventara/ward`, which needs `@aventara/core` 1.0.0-rc.27.
+- **Realtime.** `createRealtime({ … })` from `@aventara/realtime`.
 
 - **Root only and closed.** `extensions` goes on the root configuration, never in `application`, `client` or `agent`. Its keys are exactly `access`, `ward` and `realtime`: there is no other slot and no way to add one.
 - **Matched by shape.** The framework imports no product. A slot is anything with the members the framework reads ([Configuration reference](/docs/config-reference#extensions)), read once, when the framework is constructed.
