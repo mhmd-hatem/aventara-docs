@@ -14,7 +14,7 @@ import { AvProtocol } from "@aventara/core/protocol";
 import type { AvProtocolRequest, AvProtocolResponse, AvProtocolBinding } from "@aventara/core/protocol";
 ```
 
-The main `@aventara/core` entry exports no protocol names. `AvProtocol` is a namespace with exactly these members (verified): `bind`, `fingerprint`, `headers`, `httpStatus`, `isOperationResponse`, `normalizeEntrypoint`, `scalarFormats`.
+The main `@aventara/core` entry exports no protocol names. `AvProtocol` is a namespace with exactly these members (verified): `bind`, `cookies`, `fingerprint`, `headers`, `httpStatus`, `isOperationResponse`, `normalizeEntrypoint`, `scalarFormats`.
 
 ## Types
 
@@ -144,7 +144,8 @@ The protocol's header names, as data.
 AvProtocol.headers;
 // { protocolVersion: "Aventara-Protocol-Version",
 //   contractHash:    "Aventara-Contract-Hash",
-//   requestId:       "Aventara-Request-Id" }
+//   requestId:       "Aventara-Request-Id",
+//   cachePartition:  "Aventara-Cache-Partition" }
 ```
 
 | Key | Header | Required on `_resources` and `_transactions` | Value |
@@ -152,6 +153,24 @@ AvProtocol.headers;
 | `protocolVersion` | `Aventara-Protocol-Version` | yes | `1` |
 | `contractHash` | `Aventara-Contract-Hash` | yes | `sha256:` plus 64 lowercase hex characters, from `/_contract` (`protocol.hash`). |
 | `requestId` | `Aventara-Request-Id` | no | 1 to 128 visible ASCII characters. Becomes the correlation id; otherwise one is minted. An invalid value is replaced by a minted one (verified). |
+| `cachePartition` | `Aventara-Cache-Partition` | response only | With [`cachePartition`](/docs/config-reference#cachepartition): a 22-character HMAC, `anon` or `-` ([The cache partition](/docs/http-protocol#the-cache-partition)). |
+
+## AvProtocol.cookies
+
+The cache partition's cookie, as frozen data (1.0.0-rc.27).
+
+```ts
+AvProtocol.cookies;
+// { cachePartition:      "__Host-av-cache-partition",
+//   cachePartitionClear: "__Host-av-cache-partition=-; Max-Age=34560000; Secure; SameSite=Strict; Path=/" }
+```
+
+| Key | Value |
+|---|---|
+| `cachePartition` | The cookie's name. |
+| `cachePartitionClear` | The sign-out tombstone, a complete `Set-Cookie` value. Every handler of yours that ends a session sets it, never deletes the cookie: a cache-first client wipes that browser's cache when it reads it, even after a restart (it lasts up to 400 days; WebKit keeps 365). Aventara Access sets it for you. |
+
+The `handle*` members write the cookie themselves; a custom host passes their `headers` through, one `Set-Cookie` line per value, beside any cookie of its own.
 
 ## AvProtocol.httpStatus
 

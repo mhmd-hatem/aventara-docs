@@ -84,7 +84,7 @@ export const aventaraConfig = {
         kind: d.kind,
         code: d.code,
         requestId: d.requestId,
-        origin: d.origin,
+        ...("origin" in d ? { origin: d.origin } : {}), // an extension's diagnostic names no request origin
         ...(d.kind === "operation" ? { name: `${d.resource}.${d.family}.${d.variant}` } : {}),
       }),
       d.error,                                  // the raw error: log it, send it to your error tracker

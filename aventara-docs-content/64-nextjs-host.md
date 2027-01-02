@@ -174,6 +174,8 @@ Keep this file. `ready()` also does two things the app relies on:
 
 - It registers the in-process path `@/aventara/universal` takes on the server. Without it, a universal call on the server is refused ([The three clients](#the-three-clients)).
 - `avClient.tx` and `avApp.appTx` build handles on the built framework. Before it is built they throw `` `await ready()` before building them ``.
+- With `extensions`, it starts the slots (each product's `bind`) before the first request, and it is where the SIGTERM listener for Realtime streams goes ([SIGTERM with Realtime streams](#sigterm-with-realtime-streams-on-next-start)).
+- **With [`cachePartition`](/docs/config-reference#cachepartition), `ready()` is required.** It checks `cachePartition.secret` when the server starts, so a missing or short secret fails `next start` instead of the first request, and it binds the access provider before its sign-in and sign-out routes serve: the provider clears the partition cookie on a session change only once it is bound to a framework with `cachePartition`. `next build` never reads the secret.
 
 ### A framework you built
 
@@ -286,18 +288,18 @@ await prisma().$disconnect();
 
 ### An access provider
 
-Instead of `policy` and `state`, a framework can take `access`: one object that holds the policy engine and the `state` function. Its `state` gets the same `{ headers, request? }`. See [An access provider](https://www.npmjs.com/package/@aventara/core#an-access-provider) in the `@aventara/core` README.
+Instead of `policy` and `state`, a framework can take an access provider in `extensions.access`: one object that holds the policy engine and the `state` function. Its `state` gets the same `{ headers, request? }`. See [An access provider](https://www.npmjs.com/package/@aventara/core#an-access-provider) in the `@aventara/core` README. Make the provider once per process ([Extensions: providers once per process](#extensions-providers-once-per-process)):
 
 ```ts
-// src/aventara/server.ts (tillAccess is an AvAccessProvider)
+// src/aventara/server.ts (extensions is src/aventara/extensions.ts's, imported at the top)
 export const { handlers, avClient, avApp, ready } = Aventara({
   ...aventaraConfig,
   adapter: () => createPrismaAdapter({ ...adapter, client: prisma() }),
-  access: tillAccess,
+  extensions: { access: extensions.access },
 });
 ```
 
-`state` beside `access` is refused when `Aventara()` is called, and is a type error. `Aventara({ framework })` uses the access provider of a framework built with `access`.
+`state` beside `extensions.access` is refused when `Aventara()` is called, and is a type error. `Aventara({ framework })` uses the access provider of a framework built with one.
 
 ## The three clients
 
@@ -403,6 +405,12 @@ On a server where `ready()` never ran (no `instrumentation.ts`), a universal cal
 avClient from @/aventara/universal ran on the server, where it calls this app in process through what ready() registers, and nothing is registered: export register() from src/instrumentation.ts and, when process.env.NEXT_RUNTIME is "nodejs", await ready() from @/aventara/server there.
 ```
 
+While pages prerender under `next build`, no `register()` runs, so nothing is registered there either. A universal call from a prerendered page is refused with a sentence that says so: `` Aventara: a page calls @/aventara/universal during `next build`, where nothing answers it in process (…); make the page dynamic (read the request, or `await connection()` from next/server) instead of prerendering it, or call avClient from @/aventara/server. ``
+
+A call the universal client answers in process names no cache partition and sets no cookie: there is no browser to receive one.
+
+With two `Aventara()` instances on two `api` paths, each `ready()` registers its own path, and the universal client's call reaches the path of the `api` it is under, whichever `ready()` ran last. Its `$access` verbs on the server can be one instance's only: a second instance whose access provider declares verbs too is refused at its `ready()`, naming both `api` paths. Keep the provider's `client` verbs on one `Aventara()` per process.
+
 ### One value model
 
 All three clients take and return application values, on both sides:
@@ -435,7 +443,7 @@ export default async function Dashboard() {
 }
 ```
 
-A plain call starts when you make it; `avLazy(() => call)` lets `all` start it, at most `limits.maxAllConcurrency` at once. On the server `all` takes any number of calls (`limits.maxAll` guards `POST /_all` only), and nothing is grouped: each call runs on its own in the request that made it. That holds for `@/aventara/universal` too: it groups calls in the browser only. On the server, `avLazy` keeps no answer: awaited again, it calls again. More: [Several operations in one round trip](/docs/operation-sets).
+A plain call starts when you make it; `avLazy(() => call)` lets `all` start it, at most `limits.maxAllConcurrency` at once. If the set fails before it runs (the framework cannot be built, a slot's `bind` fails), its plain calls' own rejections are still handled, so none is an unhandled rejection, and no `avLazy` call starts. On the server `all` takes any number of calls (`limits.maxAll` guards `POST /_all` only), and nothing is grouped: each call runs on its own in the request that made it. That holds for `@/aventara/universal` too: it groups calls in the browser only. On the server, `avLazy` keeps no answer: awaited again, it calls again. More: [Several operations in one round trip](/docs/operation-sets).
 
 ### Caching reads
 
@@ -483,6 +491,50 @@ Next.js evaluates `src/aventara/server.ts` more than once in one server process:
 - In production, a different configuration on a path already held is refused when `Aventara()` is called: `` Aventara: another configuration already serves the `api` path /api in this process; give each Aventara() its own `api` path. ``
 - In development the new configuration replaces the held one, because `next dev` evaluates the file again after an edit.
 - A framework passed as `{ framework }` belongs to that call only.
+- The framework is shared, but values a module makes at its top level are not. Keep providers on `globalThis` ([Extensions](#extensions-providers-once-per-process)).
+
+## Extensions: providers once per process
+
+Make the providers once per server process, on `globalThis`, as `src/prisma.ts` keeps its client. Next.js evaluates a module once for `instrumentation.ts` and again for the routes and pages, so providers made at a module's top level exist once per copy. The framework is shared (above), but code that reaches a provider itself, such as the SIGTERM listener below, would reach a copy the framework never bound.
+
+```ts
+// src/aventara/extensions.ts (createAccess and createRealtime stand for your products' own factories)
+import "server-only";
+
+function createExtensions() {
+  return { access: createAccess(/* … */), realtime: createRealtime(/* … */) };
+}
+
+const globalForExtensions = globalThis as typeof globalThis & {
+  avExtensions?: ReturnType<typeof createExtensions>;
+};
+
+// Made once per server process: every copy of this module Next.js loads gets the same providers.
+globalForExtensions.avExtensions ??= createExtensions();
+export const extensions = globalForExtensions.avExtensions;
+```
+
+`src/aventara/server.ts` passes them: `Aventara({ ...aventaraConfig, adapter: …, extensions, prebuilt: … })`. Changing a provider's options needs a restart of `next dev`, because the kept providers outlive a reload.
+
+## SIGTERM with Realtime streams on `next start`
+
+On self-hosted `next start`, an app that serves Realtime streams adds one more SIGTERM listener in `register()`, after `await ready()`, and leaves `NEXT_MANUAL_SIG_HANDLE` unset, so Next's own cleanup (its drain, the awaited `after()` flushes, exit 143) still runs. Without it, `server.close()` waits on the open streams until the orchestrator's SIGKILL.
+
+```ts
+// src/instrumentation.ts
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { ready } = await import("@/aventara/server");
+    await ready();
+    const { extensions } = await import("@/aventara/extensions");
+    process.once("SIGTERM", () => {
+      void Promise.resolve(extensions.realtime.close?.()).then(() => extensions.access.flush?.());
+    });
+  }
+}
+```
+
+Realtime ends its streams with a `reconnect` frame, so Next's close can drain. The Access flush writes out what no request's `after()` covers, and it races Next's exit. Vercel ends streams at the function's maximum duration and needs no listener. `flush` and `close` take the framework as an optional argument, so calling them without one, as here, is typed: a provider flushes or closes everything it holds.
 
 ## MCP
 

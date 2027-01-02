@@ -275,6 +275,8 @@ A refusal answers `403` `A4002` ([Error codes](/docs/error-codes#a4002)).
 
 ### `access`
 
+**Moved in 1.0.0-rc.27 to [`extensions.access`](#extensions).** A root `access` key is refused at startup (`CONFIG_MOVED_PROPERTY`, naming the new place). The provider itself is unchanged; what follows describes it.
+
 | | |
 |---|---|
 | Type | `AvAccessProvider`: `{ policy: AvPolicyEngine; state(input: { headers, request? }): AvState & { me }; client? }` |
@@ -296,6 +298,43 @@ It replaces two other keys, and is refused beside either:
 | `Aventara()`'s `state` (Next.js) | a type error; when `Aventara()` is called, "Aventara: the options carry both `access` and `state`; `access` seeds each request's state, so remove `state`." |
 
 `access` that is not `{ policy, state }` is `CONFIG_INVALID_VALUE` (`access.state must be a function`, `access.policy is required`). Server code that calls the framework directly passes the state itself: `{ state: await access.state({ headers }) }`. The `@aventara/core` README has a hand-written provider ([An access provider](https://www.npmjs.com/package/@aventara/core#an-access-provider)).
+
+### `extensions`
+
+| | |
+|---|---|
+| Type | `AvConfigExtensions`: `{ access?: AvAccessProvider; ward?: AvAdmissionProvider; realtime?: AvRealtimeProvider }` |
+| Default | none |
+| Layer | root only |
+
+Aventara's own products, each in its fixed slot (1.0.0-rc.27): the access provider (`AvAccessProvider`, above), an admission provider such as Aventara Ward (`AvAdmissionProvider`) and a realtime provider such as Aventara Realtime (`AvRealtimeProvider`). Each slot is read once, when the framework is constructed. The host starts each slot (its `bind`) before it serves, writes out what it holds after a request (`flush`, on Next.js) and stops it on shutdown (`close`); `flush` and `close` take the framework as an optional argument. A failure in a slot's lifecycle is reported to `diagnostics` as an `AvExtensionDiagnostic` (`kind: "extension"`, with the slot and the phase), which names no request. This section grows with the extensions documentation.
+
+### `cachePartition`
+
+| | |
+|---|---|
+| Type | `{ secret: string; identify?: (principal, state) => string \| number \| null \| undefined }` |
+| Default | none |
+| Layer | root only |
+
+The server half of cache-first reads in generated clients: each answer names which caller's cache it belongs to, so a browser that held one user's answers never serves them to another. **It is inert until clients generated with `cacheFirst` read it, and its wire may change before 1.0.**
+
+```ts
+cachePartition: {
+  // At least 32 characters, from the environment; checked when the server starts.
+  secret: process.env.AVENTARA_CACHE_PARTITION_SECRET as string,
+  identify: (principal: unknown) =>
+    principal === null ? undefined : `user:${(principal as { id: string }).id}`,
+},
+```
+
+- **`secret`** keys the HMAC. It is checked when the host starts serving (NestJS in `app.init()`, before it listens; Next.js in `ready()` and on its serving paths), never by `createFramework`, `aventara-build` or `next build`. A missing one is `CONFIG_REQUIRED`, one under 32 characters `CONFIG_INVALID_VALUE`, both at `cachePartition.secret`, and the host answers `A3000` ([Troubleshooting](/docs/troubleshooting#a3000-cachepartitionsecret-when-the-server-starts)). No message, diagnostic or answer ever contains it. It is not a Contract input: changing it leaves prebuilt Contracts current.
+- **A principal** is required: a `policy`, or an access provider. Without either, `CONFIG_REQUIRED` at `cachePartition`. With an access provider and no `identify`, the provider must bring `cacheIdentityOf`.
+- **The identity** is asked in order: `identify`, then the access provider's `cacheIdentityOf`, then the anonymous rule (`anon`), then `principal.id`, otherwise `-`. An identity counts only as a non-empty string or a finite number (a number as `String(n)`); `""`, `NaN`, an object or a `bigint` gives `-`, reported once as an `AvCachePartitionDiagnostic` (`reason: "no-identity"`). A step that throws sends no header at all (`reason: "identity-threw"`). `identify` is synchronous.
+  - **Namespace your kinds of caller.** `7` and `"7"` are one identity, so a user and a device with the same id would share a partition: answer `user:7` and `device:7`.
+  - **A `BigInt` id** gives `-` for everyone; answer it yourself: `identify: (principal) => String(principal.id)`.
+- **What it adds to an answer:** the `Aventara-Cache-Partition` header and the `__Host-av-cache-partition` cookie ([HTTP protocol](/docs/http-protocol#the-cache-partition)).
+- **Cost, measured on the rc.27 server:** a cached identity adds up to about 8 µs to a request; the first request of an identity the server has not seen recently computes one HMAC (figure pending).
 
 ### `application` and `client`
 

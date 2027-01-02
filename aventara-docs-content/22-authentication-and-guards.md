@@ -150,6 +150,25 @@ createFramework({ ...aventaraConfig, adapter, access: memberAccess })   // inste
 
 The host calls `state` once per request, so neither a guard nor the host's own `state` option has to read the headers. Guards still run, after the policy's admission, and read `ctx.$state.me`. When `state` rejects with an authentication library's refusal, an error whose `status` or `statusCode` is 401, 403, 409 or 429, the request answers `401` `A4000`, `403` `A4001`, `409` `A2013` or `429` `A2015` with Aventara's own message ([Error codes](/docs/error-codes#a4000)). With `access`, leave out `policy` and the host's `state` option: either one beside it is refused (at startup on NestJS, when `Aventara()` is called on Next.js), and is a type error. [An access provider](https://www.npmjs.com/package/@aventara/core#an-access-provider) in the `@aventara/core` README has a complete hand-written provider (a till with PIN sign-in) and the rules.
 
+## Signing out with a cache partition
+
+With [`cachePartition`](/docs/config-reference#cachepartition), every handler of yours that ends or changes a session (sign-out, sign-in, switching accounts) **sets the tombstone, never deletes the cookie**. A cache-first client wipes that browser's cache when it reads the tombstone, even after the browser was closed; a deleted cookie looks like a fresh browser, and the old user's answers would still be served offline. Aventara Access does this on its own routes.
+
+```ts
+import { AvProtocol } from "@aventara/core/protocol";
+
+// In your sign-out handler, beside the cookie that ends your session:
+reply.header("set-cookie", [
+  "session=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax", // reply: Express's res or Fastify's reply
+  AvProtocol.cookies.cachePartitionClear, // __Host-av-cache-partition=-; Max-Age=34560000; Secure; SameSite=Strict; Path=/
+]);
+```
+
+- The tombstone lasts up to 400 days (WebKit keeps a cookie at most 365). The next answer that names a partition replaces it.
+- **Next.js:** call `await ready()` in `instrumentation.ts`. It is required with `cachePartition`: it binds the access provider before its sign-in and sign-out routes serve, so the provider clears the cookie on a session change ([Next.js host](/docs/nextjs-host#startup-instrumentationts)).
+- **`sessionCookieNames`:** on an `A4000`, the cookie is held (`~`) when the request carried a partition cookie, or none but credentials: an `Authorization` header, or a cookie the access provider lists in `sessionCookieNames`. A session cookie under another name (a renamed prefix, your own JWT cookie) is not credentials, so that request gets no `~`: a page closed before the client saved its own hold could then serve that user's cache offline at the next load. List every session cookie your provider uses.
+- **WebKit on `http://localhost`:** WebKit refuses a `__Host-` cookie there; serve the app over HTTPS, even in development, or the client runs in header-only mode.
+
 ## Typing a guard
 
 Annotate a guard with the exported `AvGuard` type. It needs no model type, and it type-checks in an `as const` configuration, in `client.pipelines` and `application.pipelines`, and next to guards written for your own model in the same list:

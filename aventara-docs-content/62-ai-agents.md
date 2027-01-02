@@ -89,7 +89,7 @@ There is one way to do each task. Follow these rules; the reference files hold t
 
 For anything these files do not cover, read the docs, which are Markdown for agents: `https://aventara.razor34.dev/framework/llms.txt` lists every page, `https://aventara.razor34.dev/framework/markdown/<slug>` is one page; Aventara Access has the same under `/access/` instead of `/framework/`. Read the page before guessing.
 
-If `@aventara/access` is installed, write its own skill with `npx avaccess skill` (into `.claude/skills/aventara-access/`) and follow it for policies and the `access` key.
+If `@aventara/access` is installed, write its own skill with `npx avaccess skill` (into `.claude/skills/aventara-access/`) and follow it for policies and the `extensions.access` key.
 
 ## Where things are
 
@@ -124,7 +124,7 @@ Server Components and Server Actions call `avClient.<Resource>.<family>.<variant
 
 Data a Server Component prefetches for a Client Component goes through TanStack Query, with the query written once over `@/aventara/universal` (it runs on both sides): the server dehydrates it with `avDehydrate` from `@aventara/next`, the browser revives it with `avHydrate` from `@/aventara/client` (`Date`, `bigint`, `Uint8Array` and `AvDecimal`, which React cannot pass as they are), and the Client Component reads it through the same query, which is where its type comes from. To hand data as props instead (an SWR `fallback`), type the prop `AvDehydrated<T>` (from `@/aventara/client`): `avDehydrate(data)` is an `AvDehydrated<typeof data>`, and `avHydrate(prop)` is the `T` again, so no cast is written; a plain object is refused where an `AvDehydrated<T>` is expected. Pass `avHydrate(fallback)` to SWR, never `fallback` itself: SWR's `fallback` is typed `any`, so the compiler cannot catch it. Read the data you dehydrate through `@/aventara/universal`, not `@/aventara/server`: the server entry types a decimal as core's `AvDecimal`, but `avHydrate` revives it as the browser client's. Both patterns: `reference/recipes.md`, Prefetched data in a Client Component. Transactions on the server: `avClient.tx` with `avClient.transaction([...])` (the client layer), or `avApp.appTx` with `avApp.transaction([...])` (the application layer). They need the built Framework, which `instrumentation.ts`'s `await ready()` gives; elsewhere, `await ready()` first.
 
-A call reads the database, so Next.js runs it at request time (Cache Components is on: `cacheComponents: true`). Give a page that calls `avClient` or `avApp` one of: the calling component inside `<Suspense fallback={…}>` (or a `loading.tsx`), `"use cache"` on a function that makes the call (the result is shared by every visitor, and Next refuses request data there: with `state` or `access` configured, pass the call's own `state` beside the principal, `avClient.Post.find.many(args, { as: null, state: {} })` for the anonymous view; a call that passes `state` reads no request), or `export const instant = false` to render the whole page at request time. Without one, `next build` fails naming these three: add one (no `connection()` is needed). A call that passes `state` skips the host's and Access's state seeding: its stages see only that `state` (no `ctx.$state.me` or user, no session or device marks, no `ctx.$state.mcp`), so a stage that needs the user is handed it (`{ as: me, state: { user: me } }`). Always pass `state` together with `as`.
+A call reads the database, so Next.js runs it at request time (Cache Components is on: `cacheComponents: true`). Give a page that calls `avClient` or `avApp` one of: the calling component inside `<Suspense fallback={…}>` (or a `loading.tsx`), `"use cache"` on a function that makes the call (the result is shared by every visitor, and Next refuses request data there: with `state` or `extensions.access` configured, pass the call's own `state` beside the principal, `avClient.Post.find.many(args, { as: null, state: {} })` for the anonymous view; a call that passes `state` reads no request), or `export const instant = false` to render the whole page at request time. Without one, `next build` fails naming these three: add one (no `connection()` is needed). A call that passes `state` skips the host's and Access's state seeding: its stages see only that `state` (no `ctx.$state.me` or user, no session or device marks, no `ctx.$state.mcp`), so a stage that needs the user is handed it (`{ as: me, state: { user: me } }`). Always pass `state` together with `as`.
 
 ## Scope and responsibilities
 
@@ -237,6 +237,7 @@ It answers `201` with `{"data":{"email":"ada@example.com","id":"cmhfa2k1x0000l8v
 - Migrations: `migrate dev` while developing, commit `prisma/migrations/`, and run `npx prisma migrate deploy` as a release step before the new server starts. `db push` is for development and prototypes only.
 - CI: `npx aventara-build --check` exits `1` when a generated file is missing or stale (`--check --client` on Next.js).
 - The server starts without a database: the contracts come from the discovery artifact, and a call that needs the database answers `A3001` until it is back.
+- Vercel and other hosts whose file tracing leaves out `@prisma/client/package.json`: the Prisma adapter reads the version off the client instance instead, so its major check still runs. A startup warning `AVENTARA_PRISMA_VERSION_UNCHECKED` means it could read neither.
 - Serverless and edge: pass `prebuilt: aventaraContracts` (from `contracts.generated.ts`) where the framework is created, so a cold start does not compile the Contracts. A file compiled from another configuration, model or core is not used: startup warns `AVENTARA_PREBUILT_STALE` and compiles the Contracts as without it. Run `aventara:prepare` in the build so the file is current.
 - NestJS, while developing: a local `mcp: "/mcp"` with no `authorization` lets your coding agent read the contract and call the API on the development database (`claude mcp add --transport http my-api http://localhost:3000/mcp`). It answers callers on the same machine only; set `mcp.authorization` before deploying. On Next.js, `mcp` without `authorization` is a type error, and building the Framework (`ready()`, the first request) refuses it: Next.js adds `x-forwarded-for` to every request, so the endpoint would refuse every caller.
 
@@ -587,7 +588,7 @@ export default defineClientConfig({
 - The generated client calls the `entrypoint` it was generated with. To build a client for staging or production, set `AVENTARA_API_URL` to that server and regenerate. `new AvClient({ entrypoint })` points one client at another deployment that serves the same contract (a test server, SSR).
 - `generateAt` is where the client goes: `avclient generate` owns `AvClient.ts` and `generated/` in it and touches nothing else there.
 - `tsconfigFile` names the tsconfig that compiles the client, only when it is not the nearest `tsconfig.json` above `generateAt` (Vite's `tsconfig.app.json`).
-- `accessOrigins`, only with Aventara Access on another origin than the entrypoint's: list that origin (`["https://auth.example.com"]`). Without it `avclient generate` refuses with an error naming that origin and `accessOrigins`, because sign-in credentials would go there.
+- `accessOrigins`, the origins other than the entrypoint's that may receive the app's credentials: list the origin of Aventara Access, or of the Realtime provider, when it is not the entrypoint's (`["https://auth.example.com"]`). Without it `avclient generate` refuses with an error naming that origin and `accessOrigins`, because sign-in credentials (Access) or the client's `Authorization` (Realtime) would go there.
 
 ## Regenerate after the server changes
 
@@ -619,6 +620,8 @@ A client generated before such a change is refused on its next call with `409 A2
 | String formats | `email`, `url`, `uuid`, `guid`, `cuid`, `cuid2`, `ulid`, `nanoid`, `xid`, `ksuid`, `emoji`, `ipv4`, `ipv6`, `cidrv4`, `cidrv6`, `base64`, `base64url`, `jsonString`, `e164`, `creditCard`, `iban`, `jwt`, `iso.datetime()`, `iso.date()`, `iso.time()`, `iso.duration()` |
 | Lists | `maxItems`, `minItems` |
 | `Bytes` | `maxSize`, `minSize`, `size` |
+
+A value's patterns and formats run only after its bounds pass: a string its `maxLength` refuses is never read by its `regex`, and a list over its `maxItems` has none of its entries checked. Pair every `regex` with a tight `maxLength`, on a field and on a Json shape's string node alike: a regular expression that backtracks (`^(a+)+$`) can take seconds on a long string, and the length bound is what keeps it short. `oneOf` and the named formats need no such care.
 
 ## Json shapes
 
@@ -674,7 +677,7 @@ root
   adapter        joined in app.module.ts, never written here: await createPrismaAdapter({ ...adapter, client }) (root only)
   prebuilt       serverless and edge only, joined where the framework is created: aventaraContracts (root only); a stale file is not used (AVENTARA_PREBUILT_STALE)
   policy         { engine, principal }: a policy engine checks every client and agent request (root only)
-  access         an access provider such as Aventara Access: its policy plus each request's state (root only; not with policy, nor with the host's state option)
+  extensions     { access?, ward?, realtime? }: Aventara's products in fixed slots (root only); access is an access provider such as Aventara Access, its policy plus each request's state (not with policy, nor with the host's state option); a slot's observer runs after observers. A root access key is refused: it moved to extensions.access
   diagnostics    (d: AvDiagnostic) => void: the real error behind every A3xxx (root only)
   misuse         (e: AvMisuseEvent) => void: refused unreadable server-side input (root only)
   observers      [{ admit?, observe?, committed? }]: told about every operation, admit may refuse first (root only)
@@ -747,7 +750,7 @@ An override wins when present, not when truthy (`false` overrides). An explicit 
 | a family | `find`: `first`, `unique`, `many`, `count`; `create`: `one`, `many`, `count`; `update`: `first`, `unique`, `many`, `count`; `delete`: `first`, `unique`, `count`; `upsert`: `unique` |
 | a scalar field | `select`, `filter`, `order`, `orderNulls`, `create`, `update` |
 | a relation field | `select`, `include`, `filter`, `order`, `pagination`, `reducers`, `create`, `update` |
-| `pagination` tokens | `limit`, `offset`, `cursor` page a to-many relation read in a `select` or `include` (`{ discounts: { orderBy, limit: 1 } }`). A list always pages, with no opt-out: a to-many relation a layer keeps readable keeps every token the adapter offers, and a layer that hides one (Omit) or leaves one out (Pick) is refused at startup with `CONFIG_INVALID_VALUE`, naming the layer, the Resource and the field. To take a relation away, hide the relation itself. A to-one relation takes none. `order` (`orderBy`) and `filter: ["nested"]` (`where`) are separate capabilities; `reducers` grants `$count` |
+| `pagination` tokens | `limit`, `offset`, `cursor` page a to-many relation read in a `select` or `include`: the relation's options object is an item of the list, `include: ["category", { discounts: { orderBy: { createdAt: "desc" }, limit: 1 } }]`, and in a `select` the same object is a list item beside the field names. A list always pages, with no opt-out: a to-many relation a layer keeps readable keeps every token the adapter offers, and a layer that hides one (Omit) or leaves one out (Pick) is refused at startup with `CONFIG_INVALID_VALUE`, naming the layer, the Resource and the field. To take a relation away, hide the relation itself. A to-one relation takes none. `order` (`orderBy`) and `filter: ["nested"]` (`where`) are separate capabilities; `reducers` grants `$count` |
 | `"read"` names | a scalar's `select`, `filter`, `order`, `orderNulls`; a relation's `select`, `include`, `filter`, `order`, `pagination`, `reducers` |
 | a capability's tokens | `filter`: operators (`equals`, `in`, `contains`, …); `create`/`update`: directives (`$increment`, `$push`, …); relation `create`/`update`: `$create`, `$connect`, `$connectOrCreate`, `$disconnect`, `$set`, `$update`, `$delete`, `$upsert` |
 

@@ -200,6 +200,21 @@ A [policy](https://www.npmjs.com/package/@aventara/core#a-policy-engine) is conf
   Run `npx prisma generate && npm run aventara:prepare`, then restart. After upgrading Aventara packages the same step applies; see [Upgrading](/docs/upgrading).
 - With `NestFactory.create`, a bootstrap error exits the process by default; pass `abortOnError: false` to catch it.
 
+## `A3000`: `cachePartition.secret` when the server starts
+
+With [`cachePartition`](/docs/config-reference#cachepartition), the secret is checked when the host starts serving, never at construction or in a build:
+
+```text
+cachePartition.secret is required when serving: set it from the environment (for example AVENTARA_CACHE_PARTITION_SECRET)
+cachePartition.secret must be a string of at least 32 characters
+```
+
+- **NestJS** checks it in `app.init()`, so the application stops before it listens. An application context (a script, a worker) never reads it.
+- **Next.js** rejects `ready()` in `instrumentation.ts` with it, and answers `A3000` on a serving path until the secret is right. `next build` never reads it, so a build without the secret is fine.
+- **A custom host** that never binds the framework meets the check at the first request that would name a partition. Each such request answers `A3000`, with a diagnostic, until the secret is right.
+
+Set the secret in the server's environment (at least 32 characters, random, never committed), then restart. The refusal never contains the secret.
+
 ## `A3001` ADAPTER_ERROR
 
 A database failure that Aventara could not classify as something the caller can fix. The response never contains SQL or connection details. The server log gets one line (code, operation, origin, request id, the error's class name), and a `diagnostics` sink in the configuration receives the original error ([Request IDs and diagnostics](/docs/request-ids-and-diagnostics#internal-failures-in-the-server-log)). Conflicts you can fix are reported as `A2008` or `A2013` instead.

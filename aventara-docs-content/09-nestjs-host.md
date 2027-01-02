@@ -114,9 +114,11 @@ const users = await framework.application.User.find.many({});
 await context.close();
 ```
 
+An application context answers no request, so it never reads [`cachePartition`](/docs/config-reference#cachepartition)'s secret, and it starts without one.
+
 ### Fails before listen
 
-These errors happen while Nest builds the application, before it listens: both or neither of `framework` and `config` given; a `framework` that is not an `AvFramework`; the module mounted twice; an HTTP platform other than Express or Fastify (no platform at all is an application context, above); and any `AvConstructionError` (for example an invalid exemption). Nest's default `abortOnError: true` exits the process on a bootstrap error; pass `abortOnError: false` to `NestFactory.create` to catch it instead.
+These errors happen while Nest builds the application, before it listens: a missing or short `cachePartition.secret` (checked in `app.init()`; [Troubleshooting](/docs/troubleshooting#a3000-cachepartitionsecret-when-the-server-starts)); both or neither of `framework` and `config` given; a `framework` that is not an `AvFramework`; the module mounted twice; an HTTP platform other than Express or Fastify (no platform at all is an application context, above); and any `AvConstructionError` (for example an invalid exemption). Nest's default `abortOnError: true` exits the process on a bootstrap error; pass `abortOnError: false` to `NestFactory.create` to catch it instead.
 
 The module owns no resource to shut down. Your Prisma service closes its own client in `onModuleDestroy`; call `app.enableShutdownHooks()` to handle signals.
 
@@ -230,6 +232,15 @@ client: {
   },
 },
 ```
+
+### Your cookies beside the cache partition's
+
+With [`cachePartition`](/docs/config-reference#cachepartition), a protocol answer may carry the `__Host-av-cache-partition` cookie. The cookies your application set on the same route before the protocol answered are written beside it, one `Set-Cookie` line each, never replaced:
+
+- **Express:** `res.cookie(...)` and Node's `res.setHeader("Set-Cookie", …)` in an `app.use` middleware.
+- **Fastify:** an `onRequest` hook's `reply.header("set-cookie", …)`, and Node's `setHeader`.
+
+**A cookie a Fastify plugin writes in its `onSend` hook is not written on protocol routes.** `@fastify/cookie`'s `reply.setCookie` and `@fastify/session` do that. The protocol answers the reply directly, so `onSend` never runs there (this is not new in 1.0.0-rc.27). Set such a cookie from an `onRequest` hook, or from a route of your own.
 
 ### Request state: what your middleware found
 
