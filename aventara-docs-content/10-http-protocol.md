@@ -58,6 +58,8 @@ Every framework response carries `Content-Type: application/json` and `Aventara-
 | `X-Content-Type-Options` | response | every answer to a `GET` | `nosniff`. |
 | `X-Accel-Buffering` | response | streamed `_all` | `no`, so a buffering proxy passes each line on. |
 | `Allow` | response | `405` | The permitted methods: `POST` on operations, `_transactions` and `_all`, `GET` on `_contract`, `GET, POST` on a cached read's route. |
+| `Aventara-Cache-Partition` | response | operations, cached reads (`private`), `_transactions`, `_all`, with [`cachePartition`](/docs/config-reference#cachepartition) | The caller's cache partition: a 22-character HMAC, `anon` or `-` ([The cache partition](#the-cache-partition)). |
+| `Set-Cookie` | response | the same | `__Host-av-cache-partition`, when the partition changes ([The cache partition](#the-cache-partition)). |
 
 `X-Request-Id` is never read. A query string is read only by a cached read's `GET`; on any other route it is ignored.
 
@@ -400,6 +402,30 @@ GET /api/_resources/Post/find/many?q=%7B%22where%22%3A%7B%22published%22%3Atrue%
 The read runs exactly as its `POST`. Its `200` carries the `Cache-Control` and `Vary` its `for` asks for, a strong `ETag` (SHA-256 of the body, base64url, quoted), `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`. A matching `If-None-Match` (strong, weak `W/"..."`, a list or `*`) is `304` with no body. Every other answer is `Cache-Control: no-store`. A public answer carries no `Aventara-Request-Id`. The full header table per audience is on [Caching reads](/docs/caching-reads#the-headers).
 
 A `GET` of a write, or of a read with no `cache` stage, is `405 A2012` with `Allow: POST`. Any other method on a cached read's route is `405` with `Allow: GET, POST`.
+
+## The cache partition
+
+With [`cachePartition`](/docs/config-reference#cachepartition) configured, an answer names the caller's cache partition, so a generated client with `cacheFirst` (1.0.0-rc.28) keeps one user's answers apart from another's. **It is inert until such a client reads it, and its wire may change before 1.0.** Without `cachePartition` nothing below is sent.
+
+- **The header** `Aventara-Cache-Partition` carries one of three values:
+  - a 22-character HMAC of the caller's identity (base64url, under the secret): a signed-in caller;
+  - `anon`: an anonymous caller;
+  - `-`: a caller with no cacheable identity.
+- **The cookie** follows the header, written only when it changes:
+
+  | The answer | `Set-Cookie` |
+  |---|---|
+  | an HMAC the request's cookie does not hold | `__Host-av-cache-partition=<hmac>; Secure; SameSite=Strict; Path=/` (a session cookie) |
+  | `anon`, when the request carries the cookie | `__Host-av-cache-partition=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Strict; Path=/` |
+  | `-`, unless the request carries `-` | the tombstone, `__Host-av-cache-partition=-; Max-Age=34560000; Secure; SameSite=Strict; Path=/` |
+  | `A4000`, when the request carried an HMAC, or no partition cookie but credentials | the held marker, `__Host-av-cache-partition=~; Max-Age=34560000; …` (a tombstone is never overwritten) |
+
+  The tombstone lasts up to 400 days: WebKit keeps a cookie at most 365. The past `Expires` on the expiry survives a host that writes the route's cookies again (Next.js does, when middleware or `cookies()` set one).
+- **Partition-neutral answers carry neither header nor cookie:** a public cached read, `POST /_access/can`, the agent layer (MCP), a request refused before its caller is known (a malformed request, a refused seed, a throwing principal), a request a host answers in process (Next.js's `@/aventara/universal` on the server), and an identity step that throws. **A custom host that composes `decodeOperation`, execution and `encodeOperation` itself is neutral too:** only the `handle*` members name the partition.
+- **The error order.** Every route derives the caller before it validates the request, so a failing request gets the same error on every route: a principal that throws answers `A3000` even when the request is also invalid (`A2004` before 1.0.0-rc.27). A request the validation refuses still carries the header.
+- **`__Host-` on `http://localhost`:** Chromium and Firefox keep it there; WebKit refuses it, so a cookie-mode app needs HTTPS on WebKit, in development too. A client on another origin uses the header alone (header-only mode): expose `Aventara-Cache-Partition` in your CORS configuration.
+- **Privacy.** The cookie is a stable pseudonym per caller that any script on your origin can read (it is not `HttpOnly`, by design), so the same consent rules may apply to it as to any identifier you store in the browser.
+- **One framework per host.** The partition is computed per framework. Serve one framework per origin, so one cookie names one partition.
 
 ## Custom hosts with @aventara/core/protocol
 

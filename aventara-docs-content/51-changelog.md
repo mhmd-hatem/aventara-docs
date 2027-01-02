@@ -9,6 +9,22 @@ section: about
 
 `1.0.0-rc.0` was the first release candidate, `1.0.0-rc.1` the second, `1.0.0-rc.2` the third, `1.0.0-rc.3` the fourth, `1.0.0-rc.4` the fifth, `1.0.0-rc.8` the sixth, `1.0.0-rc.9` the seventh, `1.0.0-rc.10` the eighth, `1.0.0-rc.11` the ninth, `1.0.0-rc.12` the tenth, `1.0.0-rc.13` the eleventh, `1.0.0-rc.14` the twelfth, `1.0.0-rc.15` the thirteenth, `1.0.0-rc.16` the fourteenth, `1.0.0-rc.17` the fifteenth, `1.0.0-rc.18` the sixteenth, `1.0.0-rc.19` the seventeenth, `1.0.0-rc.20` the eighteenth, `1.0.0-rc.21` the nineteenth, `1.0.0-rc.22` the twentieth, `1.0.0-rc.23` the twenty-first, `1.0.0-rc.24` the twenty-second, `1.0.0-rc.25` the twenty-third and `1.0.0-rc.26` is the twenty-fourth (`1.0.0-rc.5`, `1.0.0-rc.6` and `1.0.0-rc.7` were never published); the releases before them are pilots, and a pilot's API could change. A release candidate changes the API only to fix what testing finds. Pin exact versions. All `@aventara/*` packages are released together at one version. Each package also ships this history for itself as a `CHANGELOG.md` beside its README.
 
+## 1.0.0-rc.27 (unreleased)
+
+*This entry grows with the release; it lists the cache partition and the error order so far.* Upgrading from 1.0.0-rc.26: see [Upgrading](/docs/upgrading#from-100-rc26-to-100-rc27).
+
+**New**
+
+- `cachePartition: { secret, identify? }` ([Configuration reference](/docs/config-reference#cachepartition)): the server half of cache-first reads. Each answer names the caller's cache partition in `Aventara-Cache-Partition` and the `__Host-av-cache-partition` cookie ([HTTP protocol](/docs/http-protocol#the-cache-partition)). Inert until clients generated with `cacheFirst` (1.0.0-rc.28) read it; its wire may change before 1.0. `AvProtocol.cookies` and `AvProtocol.headers.cachePartition` name them ([Protocol API reference](/docs/protocol-api-reference#avprotocolcookies)).
+- `AvAccessProvider` gains `cacheIdentityOf` and `sessionCookieNames`; `AvDiagnostic` gains the `cache-partition` arm.
+
+**Changes in behaviour**
+
+- Every route derives the caller before it validates the request: a throwing `principal` answers `A3000` even on an invalid request.
+- NestJS writes a protocol answer's cookies beside your middleware's, never replacing them; on Fastify a hook's cookie no longer replaces one set on Node's response.
+- Next.js: two `Aventara()` instances each register their `@/aventara/universal` path, keyed by `api`; a second instance whose access provider declares verbs is refused at `ready()`. Under `next build`, a prerendered page's seeded `avClient` call is refused before the framework or its adapter is built (`avClient.all` excepted), and a universal call says it met a prerender.
+- The `extensions` providers' `flush` and `close` take the framework optionally.
+
 ## 1.0.0-rc.26
 
 The current release, published under the `rc` dist-tag (install with `@rc`). Every list read now reads one page; three fixes for writes under a policy; operation observers; the MCP endpoint can check a token's audience. Upgrading from 1.0.0-rc.25: see [Upgrading](/docs/upgrading#from-100-rc25-to-100-rc26).

@@ -31,6 +31,19 @@ Aventara `1.0.0-rc.26` is the twenty-fourth published release candidate (`1.0.0-
 
 **A scope answered as `{ OR: [] }` did not mean "no rows" (security, fixed in 1.0.0-rc.25).** In 1.0.0-rc.4 to 1.0.0-rc.24, when a policy engine's `scopeOf` answers `{ OR: [] }`, or an `AND` that contains one, the database ignores the empty `OR`, and a caller could read, update and delete rows outside the scope. Aventara Access is not affected: it answers "no access" with `false`. Until you upgrade, if you wrote your own policy engine: return `false` from `scopeOf` when the caller may reach no rows.
 
+## From 1.0.0-rc.26 to 1.0.0-rc.27
+
+*Unreleased; this section grows with the release.* It covers the error order and the cache partition so far.
+
+- **The error order (every route derives the caller first).** A request that is both invalid and made by a caller whose `principal` throws or rejects now answers `A3000`, where it answered `A2004` before. A slow `principal` is awaited before validation, and each request the validation refuses pays one derivation it skipped before (measured: about 0 µs for a cheap `principal`). Successful requests cost the same. An observer that counts refusals per principal now also sees these `A2004` refusals with their principal.
+- **`cachePartition` is new, and inert.** Nothing changes until you configure it ([Configuration reference](/docs/config-reference#cachepartition)), and even then nothing changes for your clients until they are generated with `cacheFirst` (1.0.0-rc.28). If you configure it:
+  - give it a secret of at least 32 characters from the environment; the server refuses to start without it ([Troubleshooting](/docs/troubleshooting#a3000-cachepartitionsecret-when-the-server-starts)), while `aventara-build` and `next build` never read it;
+  - on Next.js, keep `await ready()` in `instrumentation.ts`: it is required with `cachePartition` ([Next.js host](/docs/nextjs-host#startup-instrumentationts));
+  - in every handler of yours that ends a session, set the tombstone, never delete the cookie ([Authentication and guards](/docs/authentication-and-guards#signing-out-with-a-cache-partition));
+  - Aventara Access users: wait for the Access release that ships `cacheIdentityOf`. With an access provider and no root `identify`, the provider must bring it, and an older Access is refused at startup.
+- **`AvDiagnostic["code"]` can be `undefined`.** A `cache-partition` diagnostic reports an answered request and carries no code. A diagnostics sink that reads `diagnostic.code` narrows on `diagnostic.kind` first; `aventara init` and `aventara new` write sinks that do.
+- **NestJS keeps your cookies on protocol routes.** The partition cookie is written beside the cookies your middleware set, one line each ([NestJS host](/docs/nestjs-host#your-cookies-beside-the-cache-partitions)).
+
 ## From 1.0.0-rc.25 to 1.0.0-rc.26
 
 This release makes every list read one page, fixes three issues in writes under a [policy](/docs/policies), and adds [operation observers](/docs/operation-observers). Two changes affect answers (the default page size, and a deep `json` value in a policy rule), and two can stop a configuration that started on 1.0.0-rc.25 from starting. Read [Before you deploy](#before-you-deploy) first.

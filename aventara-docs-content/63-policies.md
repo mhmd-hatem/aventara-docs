@@ -137,7 +137,7 @@ export const tillAccess = {
   },
 } satisfies AvAccessProvider;
 
-const framework = await createFramework({ api: "/api", adapter, access: tillAccess });
+const framework = await createFramework({ api: "/api", adapter, extensions: { access: tillAccess } });
 ```
 
 Every stage reads the cashier as `ctx.$state.me`, typed by the `AvState` declaration. A PIN has few digits, so `cashierByPin` must limit attempts: count failures per till (or per cashier) and lock out after a few, or anyone on the network can try every PIN.
@@ -156,7 +156,7 @@ Rules:
 
 - `access` together with `policy` is refused at startup (`CONFIG_INVALID_VALUE` at `policy`), and is a type error at `policy`.
 - `access` together with the host's own `state` option is refused (NestJS while it builds the application, Next.js when `Aventara()` is called), and is a type error where the configuration's type shows both.
-- A provider whose `policy` is not an engine, or whose `state` is not a function, is refused at startup, member by member. The engine's `governed`, `paths`, `afterChecks` and `unheld` are checked as under `policy`, and reported under `access.policy`.
+- A provider whose `policy` is not an engine, or whose `state` is not a function, is refused at startup, member by member. The engine's `governed`, `paths`, `afterChecks` and `unheld` are checked as under `policy`, and reported under `extensions.access.policy`.
 - A field the engine governs is left out of the default projection's type, as with `policy`.
 - Keep `access` in the configuration if you use [build-time Contracts](/docs/deploying#build-time-contracts), as with `policy`: the prebuilt file records the engine's governed fields.
 
