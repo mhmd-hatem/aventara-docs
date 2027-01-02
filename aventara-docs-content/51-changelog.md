@@ -11,19 +11,39 @@ section: about
 
 ## 1.0.0-rc.27 (unreleased)
 
-*This entry grows with the release; it lists the cache partition and the error order so far.* Upgrading from 1.0.0-rc.26: see [Upgrading](/docs/upgrading#from-100-rc26-to-100-rc27).
+Aventara's products get fixed slots in a new `extensions` key, and the access provider moves there; the server half of cache-first reads; every route derives the caller first. Upgrading from 1.0.0-rc.26: see [Upgrading](/docs/upgrading#from-100-rc26-to-100-rc27).
+
+**Breaking**
+
+- The access provider moves from the root `access` key to `extensions.access`. A root `access` is a type error and is refused at startup (`CONFIG_MOVED_PROPERTY`, "access moved in 1.0.0-rc.27: use extensions.access"); there is no alias. The ClientContract and its hash do not change. Diagnostics about the provider name `extensions.access.…`, and so do the hosts' refusals of a `state` option beside it.
 
 **New**
 
+- `extensions: { access, ward, realtime }` ([Extensions](/docs/extensions)): an access provider (`AvAccessProvider`), an admission provider such as Aventara Ward (`AvAdmissionProvider`: an `observer` that admits and observes, and a `seed` around each request's state) and a realtime provider such as Aventara Realtime (`AvRealtimeProvider`: an `observer` told commits, and its `client` data). Root only and closed. A slot's observer runs after your `observers`, and may not also be listed there. Each slot may hold `bind`, `flush` and `close`; `flush` and `close` take the framework as an optional argument.
+- NestJS and Next.js start the slots before the first request (NestJS while it builds the application; Next.js in `ready()` and on every serving path, never during `next build`), seed each request's state through `extensions.ward`'s `seed`, flush after each request on Next.js (through `after()`), and on NestJS quiesce before the HTTP server drains and close after it. A failed start answers `A3000` and is retried after 1 s, doubling up to 30 s.
+- `AvExtensionDiagnostic` (`kind: "extension"`): a slot's failed start, flush, close or shutdown quiesce, with the slot and the phase, code `A3000` and no `origin`.
+- With `extensions.realtime`, the ClientContract gains a `realtime` section (live reads narrowed to what the client layer advertises), and a generated client carries `AvLive`: live reads (`avLive.<Resource>.find.<variant>(args, { onData })`) and rooms (`avLive.room(type, { id })`). Without it, nothing changes.
 - `cachePartition: { secret, identify? }` ([Configuration reference](/docs/config-reference#cachepartition)): the server half of cache-first reads. Each answer names the caller's cache partition in `Aventara-Cache-Partition` and the `__Host-av-cache-partition` cookie ([HTTP protocol](/docs/http-protocol#the-cache-partition)). Inert until clients generated with `cacheFirst` (1.0.0-rc.28) read it; its wire may change before 1.0. `AvProtocol.cookies` and `AvProtocol.headers.cachePartition` name them ([Protocol API reference](/docs/protocol-api-reference#avprotocolcookies)).
-- `AvAccessProvider` gains `cacheIdentityOf` and `sessionCookieNames`; `AvDiagnostic` gains the `cache-partition` arm.
+- `AvAccessProvider` gains `cacheIdentityOf` and `sessionCookieNames`; `AvDiagnostic` gains the `cache-partition` arm, which carries no `code`.
+- A policy engine's `can` is told a live re-run (`within: { kind: "live", subscription }`), and `live: { subscription, audit: true }` marks one for audit.
+- `aventara new` and `aventara init` write `app.enableShutdownHooks()` into `main.ts`; the scaffold's `PrismaService` disconnects in `onApplicationShutdown`.
 
 **Changes in behaviour**
 
-- Every route derives the caller before it validates the request: a throwing `principal` answers `A3000` even on an invalid request.
-- NestJS writes a protocol answer's cookies beside your middleware's, never replacing them; on Fastify a hook's cookie no longer replaces one set on Node's response.
+- Every route derives the caller before it validates the request: a throwing `principal` answers `A3000` even on an invalid request, and observers see the principal on validation refusals.
+- A field's `regex` and named formats run only when the value breaks no bound; a list's `minItems` and `maxItems` are judged before its entries. Refusals carry the bound's issues only.
+- `framework.transaction` no longer takes `live` in its type.
+- NestJS writes a protocol answer's cookies beside your middleware's, never replacing them; on Fastify a hook's cookie no longer replaces one set on Node's response. Repeated `Cookie` headers are joined with `"; "`.
 - Next.js: two `Aventara()` instances each register their `@/aventara/universal` path, keyed by `api`; a second instance whose access provider declares verbs is refused at `ready()`. Under `next build`, a prerendered page's seeded `avClient` call is refused before the framework or its adapter is built (`avClient.all` excepted), and a universal call says it met a prerender.
-- The `extensions` providers' `flush` and `close` take the framework optionally.
+- Next.js: an `avClient` call whose state fails with neither a refusal nor an `AvError` rejects with the `AvError` of `A3000`, as a route answers it.
+
+**Fixes**
+
+- `uniqueItems` on entries nested thousands of levels deep refuses with `A2004` instead of a `RangeError`.
+- Under a policy, a nested to-one `$update` or `$delete` on a compound-identifier target that finds no readable linked row says so in its `A4002` message.
+- Prisma 7 adapter: on Vercel, the Prisma major is read from the client instance when `@prisma/client/package.json` is not shipped; a `--client` directory no generator writes to is named first in the existence-gate error.
+- Checking a `json` value against `maxJsonDepth` is faster on very deep values.
+- The CLI's agent skill shows a to-many relation's page options inside the `include` or `select` list.
 
 ## 1.0.0-rc.26
 

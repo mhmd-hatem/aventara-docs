@@ -36,7 +36,7 @@ export const { handlers, avClient, avApp, ready } = Aventara({
 
 | Option | Type | Meaning |
 |---|---|---|
-| everything `createFramework` takes | | `api`, `resources`, `exposed`, `exemptions`, `pipelines`, `limits`, `policy`, `access`, `mcp`, `prebuilt`, `diagnostics`, ... Checked as `createFramework` checks them ([Configuration reference](/docs/config-reference)). |
+| everything `createFramework` takes | | `api`, `resources`, `exposed`, `exemptions`, `pipelines`, `limits`, `policy`, `extensions`, `cachePartition`, `mcp`, `prebuilt`, `diagnostics`, ... Checked as `createFramework` checks them ([Configuration reference](/docs/config-reference)). |
 | `adapter` | an adapter, or `() => adapter \| Promise<adapter>` | A function is called once, on first use, so nothing connects when `next build` imports the module. |
 | `state` | `(context: AvNextStateContext) => AvState \| Promise<AvState>`, where `AvNextStateContext` is `{ headers, request?, readOnly? }` | Seeds each request's `ctx.$state`. `headers` is a `Headers`; `request` is the route's `Request`, present only on calls through `handlers`; `readOnly` is `true` when the request only reads (every operation a `find`, or `/_access/can`) and `false` for any write, a transaction plan or an MCP call, and is absent in a Server Component or Server Action. Not together with `access`. |
 
@@ -47,7 +47,7 @@ On Next.js, `mcp` must carry `authorization` (`{ path, authorization: { servers,
 | Option | Type | Meaning |
 |---|---|---|
 | `framework` | `AvFramework` | What `createFramework` resolved to. It is never built again. |
-| `state` | as above | Optional. Not together with a framework built with `access`. |
+| `state` | as above | Optional. Not together with a framework built with `extensions.access`. |
 
 A configuration key beside `framework` is a type error, and refused when `Aventara()` is called.
 
@@ -146,7 +146,7 @@ What the Next.js host raises, with the message:
 |---|---|---|
 | `Aventara()` gets no object | `Error`, when called | `` Aventara: the options are not an object; pass `{ ...aventaraConfig, adapter, state }`, or `{ framework, state }`. `` |
 | `state` is not a function | `Error`, when called | `` Aventara: `state` is not a function; pass `({ headers, request }) => ({ … })`, called once per request. `` |
-| `state` beside `access` | `Error`, when called; a type error | `` Aventara: the options carry both `access` and `state`; `access` seeds each request's state, so remove `state`. `` |
+| `state` beside `extensions.access` | `Error`, when called; a type error | `` Aventara: the options carry both `extensions.access` and `state`; `extensions.access` seeds each request's state, so remove `state`. `` |
 | `framework` beside configuration keys | `Error`, when called; a type error | `` Aventara: the options carry both `framework` and configuration keys (`api`); pass `{ framework, state }` or `{ ...aventaraConfig, adapter, state }`, not both. `` |
 | `framework` is not a framework | `Error`, when called | `` Aventara: `framework` is not an Aventara Framework (it has no string `api` and no `contracts.client`); pass what `createFramework` resolved to. `` |
 | Another configuration on the same `api` path, in production | `Error`, when called | `` Aventara: another configuration already serves the `api` path /api in this process; give each Aventara() its own `api` path. `` |

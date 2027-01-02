@@ -46,7 +46,7 @@ On start, the host logs one line you can use as a readiness check:
 Aventara mounted 45 operations at /api (+ GET /api/_contract, POST /api/_transactions, POST /api/_all)
 ```
 
-Call `app.enableShutdownHooks()` in `main.ts` so Nest closes the Prisma client on SIGTERM.
+Call `app.enableShutdownHooks()` in `main.ts` so SIGTERM runs Nest's shutdown hooks: Aventara writes out what its [extensions](/docs/extensions) hold, then your Prisma service closes its client in `onApplicationShutdown`.
 
 ### Build-time Contracts
 

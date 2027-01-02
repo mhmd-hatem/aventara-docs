@@ -439,7 +439,7 @@ const protocol = AvProtocol.bind(framework);   // bind once, at startup
 
 | Member | What it does |
 |---|---|
-| `protocol.surface()` | The list of routes to mount: each `{ kind: "operation" \| "contract" \| "transactions" \| "all" \| "can", method, path }`, with `path` relative to the `api` mount path. Only advertised operations appear; `transactions` only when transactions are interactive; `all` (`POST /_all`) whenever at least one operation is advertised; `can` (`POST /_access/can`) only when `access` is configured; a cached read has a second `operation` entry with `method: "GET"`. |
+| `protocol.surface()` | The list of routes to mount: each `{ kind: "operation" \| "contract" \| "transactions" \| "all" \| "can", method, path }`, with `path` relative to the `api` mount path. Only advertised operations appear; `transactions` only when transactions are interactive; `all` (`POST /_all`) whenever at least one operation is advertised; `can` (`POST /_access/can`) only when `extensions.access` is configured; a cached read has a second `operation` entry with `method: "GET"`. |
 | `protocol.handleOperation(request)` | Decode, execute and encode one operation request, a cached read's `GET` included. Resolves to `{ status, headers, body }`. Never rejects. |
 | `protocol.handleTransaction(request)` | The same for `/_transactions`. |
 | `protocol.handleCan(request)` | The same for `/_access/can`: `200 A1000` with one boolean per question, in order; malformed input is refused, never `403`. |

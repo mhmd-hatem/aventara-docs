@@ -120,7 +120,9 @@ An application context answers no request, so it never reads [`cachePartition`](
 
 These errors happen while Nest builds the application, before it listens: a missing or short `cachePartition.secret` (checked in `app.init()`; [Troubleshooting](/docs/troubleshooting#a3000-cachepartitionsecret-when-the-server-starts)); both or neither of `framework` and `config` given; a `framework` that is not an `AvFramework`; the module mounted twice; an HTTP platform other than Express or Fastify (no platform at all is an application context, above); and any `AvConstructionError` (for example an invalid exemption). Nest's default `abortOnError: true` exits the process on a bootstrap error; pass `abortOnError: false` to `NestFactory.create` to catch it instead.
 
-The module owns no resource to shut down. Your Prisma service closes its own client in `onModuleDestroy`; call `app.enableShutdownHooks()` to handle signals.
+### Shutdown
+
+Call `app.enableShutdownHooks()` in `main.ts` (`aventara new` and `aventara init` write it) so SIGTERM runs the shutdown hooks. Before the HTTP server drains, the module waits for its own requests in flight (up to 10 s), closes [`extensions.realtime`](/docs/extensions) and flushes every slot (up to 10 s); after the server closed, it closes `extensions.access` and `extensions.ward`. Without `extensions`, these steps do nothing. Close your database client in `onApplicationShutdown`, as the scaffold's `PrismaService` does: a client closed in `onModuleDestroy` is already closed when the slots write out what they hold ([Extensions](/docs/extensions#flushing-and-stopping)).
 
 ## Startup log
 
